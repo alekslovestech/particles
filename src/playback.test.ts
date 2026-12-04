@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Particle } from './physics';
 import { advance, SLOW_MOTION, slowMotionRate } from './playback';
@@ -6,8 +7,8 @@ const params = { k: 1, softening: 0.15 };
 
 function pair(separation: number): Particle[] {
   return [
-    { charge: 1, mass: 1, position: [0, 0, 0], velocity: [0, 0, 0] },
-    { charge: -1, mass: 1, position: [separation, 0, 0], velocity: [0, 0, 0] },
+    { charge: 1, mass: 1, position: new Vector3(), velocity: new Vector3() },
+    { charge: -1, mass: 1, position: new Vector3(separation, 0, 0), velocity: new Vector3() },
   ];
 }
 

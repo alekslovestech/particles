@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import type { Vector3Tuple } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Particle } from './physics';
 
@@ -41,7 +40,7 @@ export class SceneView {
     const grid = new THREE.GridHelper(10, 10, 0x2a3140, 0x1a1f2b);
     grid.rotation.x = Math.PI / 2; // lie in the XY plane, where the charges start
     this.scene.add(grid, new THREE.AxesHelper(3), this.outline);
-    const axisLabels: [string, Vector3Tuple][] = [
+    const axisLabels: [string, THREE.Vector3Tuple][] = [
       ['X', [3.3, 0, 0]],
       ['Y', [0, 3.3, 0]],
       ['Z', [0, 0, 3.3]],
@@ -62,11 +61,9 @@ export class SceneView {
   }
 
   /** Draw a fixed wireframe made of the given edges; none clears it. */
-  setOutline(edges: [Vector3Tuple, Vector3Tuple][]): void {
+  setOutline(edges: [THREE.Vector3, THREE.Vector3][]): void {
     this.outline.geometry.dispose();
-    this.outline.geometry = new THREE.BufferGeometry().setFromPoints(
-      edges.flat().map((point) => new THREE.Vector3(...point)),
-    );
+    this.outline.geometry = new THREE.BufferGeometry().setFromPoints(edges.flat());
     this.outline.visible = edges.length > 0;
   }
 
@@ -81,13 +78,13 @@ export class SceneView {
         new THREE.SphereGeometry(0.14, 32, 16),
         new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35 }),
       );
-      mesh.position.set(...p.position);
+      mesh.position.copy(p.position);
       const sign = textSprite(p.charge > 0 ? '+' : '−', '#ffffff');
       sign.position.y = 0.3;
       mesh.add(sign);
 
       const history = new Float32Array(TRAIL_POINTS * 3);
-      for (let i = 0; i < TRAIL_POINTS; i++) history.set(p.position, i * 3);
+      for (let i = 0; i < TRAIL_POINTS; i++) p.position.toArray(history, i * 3);
 
       // Fade each trail into the background towards its oldest point.
       const colors = new Float32Array(TRAIL_POINTS * 3);
@@ -111,9 +108,9 @@ export class SceneView {
   /** Extend the trails. Call after every physics step so that tight turns stay smooth. */
   record(particles: Particle[]): void {
     this.bodies.forEach(({ history }, i) => {
-      const [x, y, z] = particles[i].position;
+      const { x, y, z } = particles[i].position;
       // Point 0 follows the particle; it is kept once it is far enough from point 1.
-      history.set(particles[i].position, 0);
+      particles[i].position.toArray(history, 0);
       if (Math.hypot(x - history[3], y - history[4], z - history[5]) >= TRAIL_SPACING) {
         history.copyWithin(3, 0, history.length - 3);
       }
@@ -123,7 +120,7 @@ export class SceneView {
   /** Move the spheres to the particles' positions and redraw the trails. */
   update(particles: Particle[]): void {
     this.bodies.forEach(({ mesh, trail }, i) => {
-      mesh.position.set(...particles[i].position);
+      mesh.position.copy(particles[i].position);
       trail.geometry.attributes.position.needsUpdate = true;
     });
   }

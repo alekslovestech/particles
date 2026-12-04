@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { computeAccelerations, step, totalEnergy, totalMomentum, type Particle } from './physics';
 import { CONFIG, outline, PRESETS, type PresetName } from './presets';
@@ -8,8 +9,8 @@ vi.setConfig({ testTimeout: 60_000 });
 
 function pair(q1: number, q2: number): Particle[] {
   return [
-    { charge: q1, mass: 1, position: [-1, 0, 0], velocity: [0, 0, 0] },
-    { charge: q2, mass: 1, position: [1, 0, 0], velocity: [0, 0, 0] },
+    { charge: q1, mass: 1, position: new Vector3(-1, 0, 0), velocity: new Vector3() },
+    { charge: q2, mass: 1, position: new Vector3(1, 0, 0), velocity: new Vector3() },
   ];
 }
 
@@ -26,32 +27,31 @@ describe('forces', () => {
     [-1, -1],
   ])('like charges (%i, %i) repel', (q1, q2) => {
     const [left, right] = computeAccelerations(pair(q1, q2), params);
-    expect(left[0]).toBeLessThan(0);
-    expect(right[0]).toBeGreaterThan(0);
+    expect(left.x).toBeLessThan(0);
+    expect(right.x).toBeGreaterThan(0);
   });
 
   it('opposite charges attract', () => {
     const [left, right] = computeAccelerations(pair(1, -1), params);
-    expect(left[0]).toBeGreaterThan(0);
-    expect(right[0]).toBeLessThan(0);
+    expect(left.x).toBeGreaterThan(0);
+    expect(right.x).toBeLessThan(0);
   });
 
   it('follows the inverse square law when softening is zero', () => {
     const [left] = computeAccelerations(pair(1, 1), { k: 3, softening: 0 });
-    expect(left[0]).toBeCloseTo(-3 / 2 ** 2, 12);
+    expect(left.x).toBeCloseTo(-3 / 2 ** 2, 12);
   });
 
   it('are equal and opposite, summing to zero', () => {
     const acc = computeAccelerations(PRESETS.nudge(params), params);
-    for (let axis = 0; axis < 3; axis++) {
-      expect(acc.reduce((s, a) => s + a[axis], 0)).toBeCloseTo(0, 12);
-    }
+    const sum = acc.reduce((s, a) => s.add(a), new Vector3());
+    for (const component of sum) expect(component).toBeCloseTo(0, 12);
   });
 
   it('stay finite when two charges coincide', () => {
     const particles = pair(1, -1);
-    particles[1].position = [-1, 0, 0];
-    expect(computeAccelerations(particles, params).flat().every(Number.isFinite)).toBe(true);
+    particles[1].position.copy(particles[0].position);
+    expect(computeAccelerations(particles, params).flatMap((a) => a.toArray()).every(Number.isFinite)).toBe(true);
   });
 });
 
@@ -72,9 +72,9 @@ describe.each(Object.keys(PRESETS) as PresetName[])('preset "%s" over 30 time un
 describe.each(['orbit', 'square'] as const)('preset "%s"', (name) => {
   it('turns as a rigid shape at first', () => {
     const particles = PRESETS[name](params);
-    const radius = Math.hypot(...particles[1].position);
+    const radius = particles[1].position.length();
     run(particles, 5, () => {
-      for (const p of particles) expect(Math.hypot(...p.position)).toBeCloseTo(radius, 1);
+      for (const p of particles) expect(p.position.length()).toBeCloseTo(radius, 1);
     });
   });
 });
@@ -88,7 +88,7 @@ describe('outline', () => {
   ] as const)('of "%s" has %i edges of equal length', (name, count) => {
     const edges = outline(name, PRESETS[name](params));
     expect(edges).toHaveLength(count);
-    const lengths = edges.map(([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
+    const lengths = edges.map(([a, b]) => a.distanceTo(b));
     for (const length of lengths) expect(length).toBeCloseTo(lengths[0], 12);
   });
 });
@@ -99,8 +99,8 @@ describe('preset "rest"', () => {
     let crossed = false;
     run(particles, 15, () => {
       const [p1, p2, n1, n2] = particles.map((p) => p.position);
-      crossed ||= p1[0] < 0;
-      for (const off of [p1[1], p1[2], p2[1], p2[2], n1[0], n1[2], n2[0], n2[2]]) {
+      crossed ||= p1.x < 0;
+      for (const off of [p1.y, p1.z, p2.y, p2.z, n1.x, n1.z, n2.x, n2.z]) {
         expect(Math.abs(off)).toBeLessThan(1e-6);
       }
     });

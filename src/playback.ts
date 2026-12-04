@@ -16,9 +16,7 @@ export function slowMotionRate(particles: Particle[]): number {
   let closest = Infinity;
   for (let i = 0; i < particles.length; i++) {
     for (let j = i + 1; j < particles.length; j++) {
-      const a = particles[i].position;
-      const b = particles[j].position;
-      closest = Math.min(closest, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
+      closest = Math.min(closest, particles[i].position.distanceTo(particles[j].position));
     }
   }
   return Math.min(1, Math.max(SLOW_MOTION.minRate, closest / SLOW_MOTION.radius));

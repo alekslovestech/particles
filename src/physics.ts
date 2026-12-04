@@ -1,10 +1,10 @@
-import type { Vector3Tuple } from 'three';
+import { Vector3 } from 'three';
 
 export interface Particle {
   charge: number;
   mass: number;
-  position: Vector3Tuple;
-  velocity: Vector3Tuple;
+  position: Vector3;
+  velocity: Vector3;
 }
 
 export interface PhysicsParams {
@@ -14,26 +14,24 @@ export interface PhysicsParams {
   softening: number;
 }
 
+/** Scratch vector, reused so that the pair loop does not allocate. */
+const offset = new Vector3();
+
 /** Acceleration of every particle due to all the others. */
-export function computeAccelerations(particles: Particle[], { k, softening }: PhysicsParams): Vector3Tuple[] {
-  const acc: Vector3Tuple[] = particles.map(() => [0, 0, 0]);
+export function computeAccelerations(particles: Particle[], { k, softening }: PhysicsParams): Vector3[] {
+  const acc = particles.map(() => new Vector3());
 
   for (let i = 0; i < particles.length; i++) {
     for (let j = i + 1; j < particles.length; j++) {
       const a = particles[i];
       const b = particles[j];
-      const dx = a.position[0] - b.position[0];
-      const dy = a.position[1] - b.position[1];
-      const dz = a.position[2] - b.position[2];
-      const r2 = dx * dx + dy * dy + dz * dz + softening * softening;
+      offset.subVectors(a.position, b.position);
+      const r2 = offset.lengthSq() + softening * softening;
       // Positive for like charges (repel), negative for opposite charges (attract).
       const s = (k * a.charge * b.charge) / (r2 * Math.sqrt(r2));
-      const f: Vector3Tuple = [s * dx, s * dy, s * dz];
 
-      for (let axis = 0; axis < 3; axis++) {
-        acc[i][axis] += f[axis] / a.mass;
-        acc[j][axis] -= f[axis] / b.mass;
-      }
+      acc[i].addScaledVector(offset, s / a.mass);
+      acc[j].addScaledVector(offset, -s / b.mass);
     }
   }
   return acc;
@@ -41,24 +39,17 @@ export function computeAccelerations(particles: Particle[], { k, softening }: Ph
 
 /** Advance the system by dt (velocity Verlet). Mutates the particles. */
 export function step(particles: Particle[], dt: number, params: PhysicsParams): void {
-  const kick = (acc: Vector3Tuple[]) => {
-    particles.forEach((p, i) => {
-      for (let axis = 0; axis < 3; axis++) p.velocity[axis] += 0.5 * dt * acc[i][axis];
-    });
+  const kick = (acc: Vector3[]) => {
+    particles.forEach((p, i) => p.velocity.addScaledVector(acc[i], 0.5 * dt));
   };
 
   kick(computeAccelerations(particles, params));
-  for (const p of particles) {
-    for (let axis = 0; axis < 3; axis++) p.position[axis] += dt * p.velocity[axis];
-  }
+  for (const p of particles) p.position.addScaledVector(p.velocity, dt);
   kick(computeAccelerations(particles, params));
 }
 
 export function kineticEnergy(particles: Particle[]): number {
-  return particles.reduce((sum, p) => {
-    const [vx, vy, vz] = p.velocity;
-    return sum + 0.5 * p.mass * (vx * vx + vy * vy + vz * vz);
-  }, 0);
+  return particles.reduce((sum, p) => sum + 0.5 * p.mass * p.velocity.lengthSq(), 0);
 }
 
 export function potentialEnergy(particles: Particle[], { k, softening }: PhysicsParams): number {
@@ -67,12 +58,7 @@ export function potentialEnergy(particles: Particle[], { k, softening }: Physics
     for (let j = i + 1; j < particles.length; j++) {
       const a = particles[i];
       const b = particles[j];
-      const r = Math.hypot(
-        a.position[0] - b.position[0],
-        a.position[1] - b.position[1],
-        a.position[2] - b.position[2],
-        softening,
-      );
+      const r = Math.sqrt(a.position.distanceToSquared(b.position) + softening * softening);
       total += (k * a.charge * b.charge) / r;
     }
   }
@@ -83,10 +69,8 @@ export function totalEnergy(particles: Particle[], params: PhysicsParams): numbe
   return kineticEnergy(particles) + potentialEnergy(particles, params);
 }
 
-export function totalMomentum(particles: Particle[]): Vector3Tuple {
-  const total: Vector3Tuple = [0, 0, 0];
-  for (const p of particles) {
-    for (let axis = 0; axis < 3; axis++) total[axis] += p.mass * p.velocity[axis];
-  }
+export function totalMomentum(particles: Particle[]): Vector3 {
+  const total = new Vector3();
+  for (const p of particles) total.addScaledVector(p.velocity, p.mass);
   return total;
 }
