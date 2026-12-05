@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { computeAccelerations, step, totalEnergy, totalMomentum, type Particle } from './physics';
-import { CONFIG, outline, PRESETS, type PresetName } from './presets';
+import { computeAccelerations, step, totalEnergy, totalMomentum, type Particle, type PhysicsParams } from './physics';
+import { CONFIG, outline, PRESET_FIELDS, PRESETS, type PresetName } from './presets';
 
 const params = { k: CONFIG.k, softening: CONFIG.softening };
 // The long runs take many small steps.
@@ -14,9 +14,9 @@ function pair(q1: number, q2: number): Particle[] {
   ];
 }
 
-function run(particles: Particle[], duration: number, each?: () => void): void {
+function run(particles: Particle[], duration: number, each?: () => void, physics: PhysicsParams = params): void {
   for (let i = 0; i < Math.round(duration / CONFIG.dt); i++) {
-    step(particles, CONFIG.dt, params);
+    step(particles, CONFIG.dt, physics);
     each?.();
   }
 }
@@ -57,14 +57,20 @@ describe('forces', () => {
 
 describe.each(Object.keys(PRESETS) as PresetName[])('preset "%s" over 30 time units', (name) => {
   it('conserves momentum and energy', () => {
-    const particles = PRESETS[name](params);
-    const energy = totalEnergy(particles, params);
+    const field = PRESET_FIELDS[name];
+    // Magnetic demos with several charges are checked with the electric force switched on.
+    const physics = params;
+    const particles = PRESETS[name](physics);
+    const energy = totalEnergy(particles, physics);
     let worst = 0;
+    const magneticField = new Vector3();
+    if (field) magneticField[field.axis] = field.strength;
     run(particles, 30, () => {
-      worst = Math.max(worst, Math.abs(totalEnergy(particles, params) - energy));
-    });
+      worst = Math.max(worst, Math.abs(totalEnergy(particles, physics) - energy));
+    }, { ...physics, magneticField });
 
-    for (const component of totalMomentum(particles)) expect(component).toBeCloseTo(0, 9);
+    // An external field pushes on the system, so momentum is only conserved without one.
+    if (!field) for (const component of totalMomentum(particles)) expect(component).toBeCloseTo(0, 9);
     expect(worst / Math.abs(energy)).toBeLessThan(0.02);
   });
 });
@@ -76,6 +82,55 @@ describe.each(['orbit', 'square'] as const)('preset "%s"', (name) => {
     run(particles, 5, () => {
       for (const p of particles) expect(p.position.length()).toBeCloseTo(radius, 1);
     });
+  });
+});
+
+describe('magnetic field', () => {
+  const physics = { k: 0, softening: 0.15, magneticField: new Vector3(0, 0, 2) };
+  const moving = (charge: number): Particle[] => [
+    { charge, mass: 1, position: new Vector3(), velocity: new Vector3(1, 0, 0.5) },
+  ];
+
+  it.each([1, -1])('turns a charge of %i the right way without changing its speed', (charge) => {
+    const particles = moving(charge);
+    // A quarter turn takes (π / 2) / (|q| B / m).
+    const steps = 4000;
+    for (let i = 0; i < steps; i++) step(particles, Math.PI / 4 / steps, physics);
+    const { velocity, position } = particles[0];
+    // q v × B points to -Y for a positive charge moving along +X in a +Z field.
+    expect(velocity.x).toBeCloseTo(0, 9);
+    expect(velocity.y).toBeCloseTo(-charge, 9);
+    expect(velocity.z).toBeCloseTo(0.5, 12);
+    // Radius of the circle is m v / (|q| B).
+    expect(position.x).toBeCloseTo(0.5, 6);
+    expect(position.y).toBeCloseTo(-0.5 * charge, 6);
+  });
+});
+
+describe('preset "opposite"', () => {
+  it('keeps the two charges circling each other', () => {
+    const particles = PRESETS.opposite(params);
+    run(particles, 40, () => {
+      const [a, b] = particles;
+      expect(a.position.distanceTo(b.position)).toBeCloseTo(1, 1);
+      expect(a.position.length()).toBeLessThan(1.5);
+    }, { ...params, magneticField: new Vector3(0, 0, 1) });
+  });
+});
+
+describe('preset "trap"', () => {
+  const distances = (magnetic: number) => {
+    const particles = PRESETS.trap(params);
+    run(particles, 40, undefined, { ...params, magneticField: new Vector3(0, 0, magnetic) });
+    return particles.map((p) => p.position.length());
+  };
+
+  it('holds the charges together with the field', () => {
+    for (const r of distances(3)) expect(r).toBeLessThan(1.5);
+  });
+
+  it('lets them fly apart without it', () => {
+    for (const r of distances(0)) expect(r).toBeGreaterThan(5);
   });
 });
 

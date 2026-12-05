@@ -1,16 +1,9 @@
 import { Vector3 } from 'three';
+import { MAGNETIC_FIELDS, MAGNETIC_PRESETS, type FieldSetting, type MagneticPresetName } from './magneticPresets';
 import { computeAccelerations, type Particle, type PhysicsParams } from './physics';
+import { CONFIG, particle } from './presetBase';
 
-export const CONFIG = {
-  k: 1,
-  softening: 0.15,
-  /** Initial distance of each charge from the origin. */
-  distance: 2,
-  /** Fixed physics timestep, in simulation time units. */
-  dt: 0.0002,
-  /** Simulation time units per real second. */
-  speed: 1,
-};
+export { CONFIG };
 
 export type PresetName =
   | 'rest'
@@ -21,11 +14,11 @@ export type PresetName =
   | 'tetrahedron'
   | 'collision'
   | 'cube'
-  | 'octahedron';
+  | 'octahedron'
+  | MagneticPresetName;
 
-function particle(charge: number, position: Vector3, velocity = new Vector3()): Particle {
-  return { charge, mass: 1, position, velocity };
-}
+/** Magnetic field that a preset starts with. Presets not listed have none. */
+export const PRESET_FIELDS: Partial<Record<PresetName, FieldSetting>> = MAGNETIC_FIELDS;
 
 /** Two positive charges on the X axis, two negative charges on the Y axis. */
 function atRest(): Particle[] {
@@ -182,6 +175,7 @@ export const PRESETS: Record<PresetName, (params: PhysicsParams) => Particle[]> 
   collision: collidingPairs,
   cube,
   octahedron,
+  ...MAGNETIC_PRESETS,
 };
 
 function spread(): number {
