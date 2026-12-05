@@ -19,15 +19,24 @@
       <label>
         Preset
         <select id="preset">
-          <option value="rest">At rest</option>
-          <option value="swirl">Swirl</option>
-          <option value="nudge">Random nudge</option>
-          <option value="orbit">Orbiting pair</option>
-          <option value="square">Spinning square</option>
-          <option value="tetrahedron">Tetrahedron</option>
-          <option value="collision">Colliding pairs</option>
-          <option value="cube">Cube</option>
-          <option value="octahedron">Octahedron</option>
+          <optgroup label="Electric only">
+            <option value="rest">At rest</option>
+            <option value="swirl">Swirl</option>
+            <option value="nudge">Random nudge</option>
+            <option value="orbit">Orbiting pair</option>
+            <option value="square">Spinning square</option>
+            <option value="tetrahedron">Tetrahedron</option>
+            <option value="collision">Colliding pairs</option>
+            <option value="cube">Cube</option>
+            <option value="octahedron">Octahedron</option>
+          </optgroup>
+          <optgroup label="Magnetic field">
+            <option value="single">1. One charge</option>
+            <option value="opposite">2. Opposite signs</option>
+            <option value="speeds">3. Fast and slow</option>
+            <option value="helix">4. Helix</option>
+            <option value="trap">5. Trap</option>
+          </optgroup>
         </select>
       </label>
 
@@ -35,17 +44,47 @@
         <span>Speed <output id="speed-value"></output></span>
         <input id="speed" type="range" min="0.1" max="5" step="0.1" />
       </label>
-      <label>
-        <span>Coulomb k <output id="k-value"></output></span>
-        <input id="k" type="range" min="0.1" max="5" step="0.1" />
-      </label>
-      <label>
-        <span>Softening ε <output id="softening-value"></output></span>
-        <input id="softening" type="range" min="0.05" max="0.5" step="0.01" />
-      </label>
+      <label id="magnetic-row" class="check"><input id="magnetic" type="checkbox" /> Magnetic force</label>
+      <label id="electric-row" class="check"><input id="electric" type="checkbox" /> Electric force between charges</label>
+      <div id="coulomb-controls" class="group">
+        <label>
+          <span>Coulomb k <output id="k-value"></output></span>
+          <input id="k" type="range" min="0.1" max="5" step="0.1" />
+        </label>
+        <label>
+          <span>Softening ε <output id="softening-value"></output></span>
+          <input id="softening" type="range" min="0.05" max="0.5" step="0.01" />
+        </label>
+      </div>
+      <div id="magnetic-controls" class="group">
+        <label id="negative-row" class="check"><input id="negative" type="checkbox" /> Negative charge</label>
+        <div id="field-controls" class="group">
+          <label>
+            <span>Magnetic field B <output id="field-value"></output></span>
+            <input id="field" type="range" min="0" max="3" step="0.1" />
+          </label>
+          <label>
+            Field direction
+            <select id="field-axis">
+              <option value="x">X</option>
+              <option value="y">Y</option>
+              <option value="z">Z</option>
+            </select>
+          </label>
+
+          <label class="check"><input id="field-lines" type="checkbox" checked /> Field lines</label>
+        </div>
+        <label class="check"><input id="arrows" type="checkbox" /> Arrows</label>
+        <ul id="arrow-legend"></ul>
+      </div>
 
       <label class="check"><input id="trails" type="checkbox" checked /> Trails</label>
-      <label class="check">
+      <label class="check"><input id="sound" type="checkbox" autocomplete="off" /> Sound on high acceleration</label>
+      <label id="volume-row" hidden>
+        <span>Volume <output id="volume-value"></output></span>
+        <input id="volume" type="range" min="0" max="1" step="0.05" />
+      </label>
+      <label id="slow-motion-row" class="check">
         <input id="slow-motion" type="checkbox" checked /> Slow motion when close
       </label>
 
@@ -64,7 +103,7 @@
         <dd id="drift"></dd>
       </dl>
 
-      <p>Drag to orbit, scroll to zoom. Changing k or ε restarts the run.</p>
+      <p>Drag to orbit, scroll to zoom. Changing k, ε, the field direction, the charge sign or either force restarts the run.</p>
     </aside>
 
     <script type="module" src="/src/main.ts"></script>

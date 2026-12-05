@@ -12,6 +12,8 @@ export interface PhysicsParams {
   k: number;
   /** Softening length: keeps the force finite when two charges meet. */
   softening: number;
+  /** Uniform external magnetic field; none if left out. */
+  magneticField?: Vector3;
 }
 
 /** Scratch vector, reused so that the pair loop does not allocate. */
@@ -37,14 +39,33 @@ export function computeAccelerations(particles: Particle[], { k, softening }: Ph
   return acc;
 }
 
-/** Advance the system by dt (velocity Verlet). Mutates the particles. */
+const axis = new Vector3();
+
+/**
+ * Turn each velocity as the magnetic force q v × B would over dt. This is an exact
+ * rotation, so the field never changes a particle's speed.
+ */
+function turn(particles: Particle[], dt: number, field: Vector3): void {
+  const strength = field.length();
+  if (strength === 0) return;
+  axis.copy(field).divideScalar(strength);
+  for (const p of particles) p.velocity.applyAxisAngle(axis, -(p.charge / p.mass) * strength * dt);
+}
+
+/**
+ * Advance the system by dt. Mutates the particles. This is velocity Verlet, with
+ * the magnetic rotation split into two halves around the position update.
+ */
 export function step(particles: Particle[], dt: number, params: PhysicsParams): void {
   const kick = (acc: Vector3[]) => {
     particles.forEach((p, i) => p.velocity.addScaledVector(acc[i], 0.5 * dt));
   };
 
   kick(computeAccelerations(particles, params));
+  const { magneticField } = params;
+  if (magneticField) turn(particles, 0.5 * dt, magneticField);
   for (const p of particles) p.position.addScaledVector(p.velocity, dt);
+  if (magneticField) turn(particles, 0.5 * dt, magneticField);
   kick(computeAccelerations(particles, params));
 }
 

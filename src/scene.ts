@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import type { Particle } from './physics';
+import { ARROWS, type ArrowName } from './arrows';
+import { computeAccelerations, type Particle, type PhysicsParams } from './physics';
 
 const BACKGROUND = new THREE.Color(0x0b0e14);
 const POSITIVE = new THREE.Color(0xff5a4f);
@@ -14,6 +15,7 @@ interface Body {
   trail: THREE.Line;
   /** Trail positions, newest first. */
   history: Float32Array;
+  arrows: Record<ArrowName, THREE.ArrowHelper>;
 }
 
 export class SceneView {
@@ -27,6 +29,13 @@ export class SceneView {
     new THREE.LineBasicMaterial({ color: 0x8b93a7, transparent: true, opacity: 0.6 }),
   );
   private trailsVisible = true;
+  private fieldLines = new THREE.LineSegments(
+    fieldGeometry(),
+    new THREE.LineBasicMaterial({ color: 0xa78bfa, transparent: true, depthWrite: false }),
+  );
+  private fieldVisible = true;
+  private field = new THREE.Vector3();
+  private arrowsVisible = false;
 
   constructor(container: HTMLElement) {
     this.scene.background = BACKGROUND;
@@ -39,7 +48,7 @@ export class SceneView {
 
     const grid = new THREE.GridHelper(10, 10, 0x2a3140, 0x1a1f2b);
     grid.rotation.x = Math.PI / 2; // lie in the XY plane, where the charges start
-    this.scene.add(grid, new THREE.AxesHelper(3), this.outline);
+    this.scene.add(grid, new THREE.AxesHelper(3), this.outline, this.fieldLines);
     const axisLabels: [string, THREE.Vector3Tuple][] = [
       ['X', [3.3, 0, 0]],
       ['Y', [0, 3.3, 0]],
@@ -67,9 +76,33 @@ export class SceneView {
     this.outline.visible = edges.length > 0;
   }
 
+  /** Point the field lines along the field; stronger fields are drawn more solid. */
+  setField(field: THREE.Vector3): void {
+    this.field.copy(field);
+    const strength = field.length();
+    if (strength > 0) {
+      this.fieldLines.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), field.clone().normalize());
+    }
+    this.fieldLines.material.opacity = Math.min(0.35, 0.1 + 0.08 * strength);
+    this.showField();
+  }
+
+  setFieldVisible(visible: boolean): void {
+    this.fieldVisible = visible;
+    this.showField();
+  }
+
+  private showField(): void {
+    this.fieldLines.visible = this.fieldVisible && this.field.lengthSq() > 0;
+  }
+
+  setArrowsVisible(visible: boolean): void {
+    this.arrowsVisible = visible;
+  }
+
   /** Replace all bodies, clearing their trails. */
   setParticles(particles: Particle[]): void {
-    for (const { mesh, trail } of this.bodies) this.scene.remove(mesh, trail);
+    for (const { mesh, trail, arrows } of this.bodies) this.scene.remove(mesh, trail, ...Object.values(arrows));
 
     this.bodies = particles.map((p) => {
       const color = p.charge > 0 ? POSITIVE : NEGATIVE;
@@ -100,8 +133,14 @@ export class SceneView {
       trail.frustumCulled = false;
       trail.visible = this.trailsVisible;
 
-      this.scene.add(mesh, trail);
-      return { mesh, trail, history };
+      const arrows = {
+        velocity: arrowHelper('velocity'),
+        magnetic: arrowHelper('magnetic'),
+        electric: arrowHelper('electric'),
+      };
+
+      this.scene.add(mesh, trail, ...Object.values(arrows));
+      return { mesh, trail, history, arrows };
     });
   }
 
@@ -118,9 +157,15 @@ export class SceneView {
   }
 
   /** Move the spheres to the particles' positions and redraw the trails. */
-  update(particles: Particle[]): void {
-    this.bodies.forEach(({ mesh, trail }, i) => {
-      mesh.position.copy(particles[i].position);
+  update(particles: Particle[], params: PhysicsParams): void {
+    // All zero while the electric force is off (k = 0), which hides its arrows.
+    const accelerations = computeAccelerations(particles, params);
+    this.bodies.forEach(({ mesh, trail, arrows }, i) => {
+      const p = particles[i];
+      mesh.position.copy(p.position);
+      this.showArrow(arrows.velocity, p.position, p.velocity);
+      this.showArrow(arrows.magnetic, p.position, new THREE.Vector3().crossVectors(p.velocity, this.field).multiplyScalar(p.charge));
+      this.showArrow(arrows.electric, p.position, accelerations[i].multiplyScalar(p.mass));
       trail.geometry.attributes.position.needsUpdate = true;
     });
   }
@@ -135,11 +180,44 @@ export class SceneView {
     this.renderer.render(this.scene, this.camera);
   }
 
+  /** Draw a vector starting at a particle; hidden when switched off or negligible. */
+  private showArrow(arrow: THREE.ArrowHelper, from: THREE.Vector3, vector: THREE.Vector3): void {
+    const length = vector.length();
+    arrow.visible = this.arrowsVisible && length > 0.01;
+    if (!arrow.visible) return;
+    arrow.position.copy(from);
+    arrow.setDirection(vector.clone().divideScalar(length));
+    arrow.setLength(length, Math.min(0.2, length / 3), Math.min(0.12, length / 5));
+  }
+
   private resize(): void {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
+}
+
+/** A hidden arrow in the colour that the legend shows for it. */
+function arrowHelper(name: ArrowName): THREE.ArrowHelper {
+  const arrow = new THREE.ArrowHelper();
+  arrow.setColor(ARROWS[name].color);
+  arrow.visible = false;
+  return arrow;
+}
+
+/** A lattice of lines along +Z, each with an arrowhead showing the direction. */
+function fieldGeometry(): THREE.BufferGeometry {
+  const points: THREE.Vector3[] = [];
+  for (const x of [-4.5, -1.5, 1.5, 4.5]) {
+    for (const y of [-4.5, -1.5, 1.5, 4.5]) {
+      const tip = new THREE.Vector3(x, y, 1.5);
+      points.push(new THREE.Vector3(x, y, -4), new THREE.Vector3(x, y, 4));
+      for (const side of [-0.12, 0.12]) {
+        points.push(tip, new THREE.Vector3(x + side, y, 1.2), tip, new THREE.Vector3(x, y + side, 1.2));
+      }
+    }
+  }
+  return new THREE.BufferGeometry().setFromPoints(points);
 }
 
 function textSprite(text: string, color: string): THREE.Sprite {

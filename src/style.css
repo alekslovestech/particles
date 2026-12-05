@@ -46,9 +46,26 @@ label {
   gap: 4px;
 }
 
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.group[hidden],
+label[hidden] {
+  display: none;
+}
+
 label.check {
   flex-direction: row;
   align-items: center;
+}
+
+#arrow-legend {
+  margin: -6px 0 0;
+  padding-left: 22px;
+  list-style: none;
 }
 
 dl {
