@@ -5,7 +5,25 @@ export interface Particle {
   mass: number;
   position: Vector3;
   velocity: Vector3;
+  /**
+   * A local trap pulling this particle back to `home` like a spring. A particle
+   * with one is shielded from the external electric fields.
+   */
+  tether?: { home: Vector3; stiffness: number };
 }
+
+/**
+ * External electric field that grows with the distance from a centre:
+ * E = -strength (x, 4y, -5z). It pulls a positive charge back in X and Y, twice
+ * as fast in Y, and pushes it away in Z, as a field in empty space must somewhere.
+ */
+export interface Trap {
+  strength: number;
+  center: Vector3;
+}
+
+/** How strongly the trap acts along each axis. */
+const TRAP_SHAPE = new Vector3(1, 4, -5);
 
 export interface PhysicsParams {
   /** Coulomb constant. */
@@ -14,14 +32,27 @@ export interface PhysicsParams {
   softening: number;
   /** Uniform external magnetic field; none if left out. */
   magneticField?: Vector3;
+  /** Uniform external electric field; none if left out. */
+  electricField?: Vector3;
+  /** Non-uniform external electric field; none if left out. */
+  trap?: Trap;
 }
 
 /** Scratch vector, reused so that the pair loop does not allocate. */
 const offset = new Vector3();
 
-/** Acceleration of every particle due to all the others. */
-export function computeAccelerations(particles: Particle[], { k, softening }: PhysicsParams): Vector3[] {
-  const acc = particles.map(() => new Vector3());
+/** Acceleration of every particle due to all the others and the external electric field. */
+export function computeAccelerations(particles: Particle[], { k, softening, electricField, trap }: PhysicsParams): Vector3[] {
+  const acc = particles.map((p) => {
+    const a = new Vector3();
+    if (p.tether) return a.subVectors(p.position, p.tether.home).multiplyScalar(-p.tether.stiffness / p.mass);
+    if (electricField) a.addScaledVector(electricField, p.charge / p.mass);
+    if (trap) {
+      const pull = offset.subVectors(p.position, trap.center).multiply(TRAP_SHAPE);
+      a.addScaledVector(pull, (-trap.strength * p.charge) / p.mass);
+    }
+    return a;
+  });
 
   for (let i = 0; i < particles.length; i++) {
     for (let j = i + 1; j < particles.length; j++) {
@@ -73,8 +104,21 @@ export function kineticEnergy(particles: Particle[]): number {
   return particles.reduce((sum, p) => sum + 0.5 * p.mass * p.velocity.lengthSq(), 0);
 }
 
-export function potentialEnergy(particles: Particle[], { k, softening }: PhysicsParams): number {
+export function potentialEnergy(particles: Particle[], { k, softening, electricField, trap }: PhysicsParams): number {
   let total = 0;
+  for (const p of particles) {
+    if (p.tether) total += 0.5 * p.tether.stiffness * p.position.distanceToSquared(p.tether.home);
+  }
+  const exposed = particles.filter((p) => !p.tether);
+  if (electricField) {
+    for (const p of exposed) total -= p.charge * electricField.dot(p.position);
+  }
+  if (trap) {
+    for (const p of exposed) {
+      const { x, y, z } = offset.subVectors(p.position, trap.center);
+      total += 0.5 * p.charge * trap.strength * (TRAP_SHAPE.x * x * x + TRAP_SHAPE.y * y * y + TRAP_SHAPE.z * z * z);
+    }
+  }
   for (let i = 0; i < particles.length; i++) {
     for (let j = i + 1; j < particles.length; j++) {
       const a = particles[i];

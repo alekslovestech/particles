@@ -36,6 +36,13 @@ export class SceneView {
   private fieldVisible = true;
   private field = new THREE.Vector3();
   private arrowsVisible = false;
+  private electricLines = new THREE.LineSegments(
+    fieldGeometry(),
+    new THREE.LineBasicMaterial({ color: ARROWS.electric.color, transparent: true, depthWrite: false }),
+  );
+  private electricLinesVisible = true;
+  private electricField = new THREE.Vector3();
+  private trapped = false;
 
   constructor(container: HTMLElement) {
     this.scene.background = BACKGROUND;
@@ -48,7 +55,7 @@ export class SceneView {
 
     const grid = new THREE.GridHelper(10, 10, 0x2a3140, 0x1a1f2b);
     grid.rotation.x = Math.PI / 2; // lie in the XY plane, where the charges start
-    this.scene.add(grid, new THREE.AxesHelper(3), this.outline, this.fieldLines);
+    this.scene.add(grid, new THREE.AxesHelper(3), this.outline, this.fieldLines, this.electricLines);
     const axisLabels: [string, THREE.Vector3Tuple][] = [
       ['X', [3.3, 0, 0]],
       ['Y', [0, 3.3, 0]],
@@ -79,12 +86,32 @@ export class SceneView {
   /** Point the field lines along the field; stronger fields are drawn more solid. */
   setField(field: THREE.Vector3): void {
     this.field.copy(field);
-    const strength = field.length();
-    if (strength > 0) {
-      this.fieldLines.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), field.clone().normalize());
-    }
-    this.fieldLines.material.opacity = Math.min(0.35, 0.1 + 0.08 * strength);
+    orientField(this.fieldLines, field);
     this.showField();
+  }
+
+  /** Show the uniform electric field, or the curved one of a trap if `trapped`. */
+  setElectricField(field: THREE.Vector3, trapped = false): void {
+    this.electricField.copy(field);
+    this.trapped = trapped;
+    this.electricLines.geometry.dispose();
+    this.electricLines.geometry = trapped ? trapGeometry() : fieldGeometry();
+    if (trapped) {
+      this.electricLines.quaternion.identity();
+      this.electricLines.material.opacity = 0.3;
+    } else {
+      orientField(this.electricLines, field);
+    }
+    this.showElectricField();
+  }
+
+  setElectricFieldVisible(visible: boolean): void {
+    this.electricLinesVisible = visible;
+    this.showElectricField();
+  }
+
+  private showElectricField(): void {
+    this.electricLines.visible = this.electricLinesVisible && (this.trapped || this.electricField.lengthSq() > 0);
   }
 
   setFieldVisible(visible: boolean): void {
@@ -205,6 +232,13 @@ function arrowHelper(name: ArrowName): THREE.ArrowHelper {
   return arrow;
 }
 
+/** Point the lines along the field; stronger fields are drawn more solid. */
+function orientField(lines: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>, field: THREE.Vector3): void {
+  const strength = field.length();
+  if (strength > 0) lines.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), field.clone().normalize());
+  lines.material.opacity = Math.min(0.35, 0.1 + 0.08 * strength);
+}
+
 /** A lattice of lines along +Z, each with an arrowhead showing the direction. */
 function fieldGeometry(): THREE.BufferGeometry {
   const points: THREE.Vector3[] = [];
@@ -214,6 +248,36 @@ function fieldGeometry(): THREE.BufferGeometry {
       points.push(new THREE.Vector3(x, y, -4), new THREE.Vector3(x, y, 4));
       for (const side of [-0.12, 0.12]) {
         points.push(tip, new THREE.Vector3(x + side, y, 1.2), tip, new THREE.Vector3(x, y + side, 1.2));
+      }
+    }
+  }
+  return new THREE.BufferGeometry().setFromPoints(points);
+}
+
+/**
+ * Field lines of the parabola's trap in the XY plane, centred on the origin.
+ * With E proportional to -(x, 4y) they are the curves y = c x⁴, pointing inwards.
+ */
+function trapGeometry(): THREE.BufferGeometry {
+  const size = 4;
+  const steps = 40;
+  // Where each line starts, in the upper right quarter.
+  const starts = [[size, 0], [size, 0.5], [size, 1.5], [size, 3], [3, size], [2, size], [1, size], [0, size]];
+  const points: THREE.Vector3[] = [];
+  for (const [startX, startY] of starts) {
+    for (const sx of startX ? [-1, 1] : [1]) {
+      for (const sy of startY ? [-1, 1] : [1]) {
+        const at = (t: number) => {
+          // t runs from 0 at the centre to 1 at the start of the line.
+          const y = startX ? startY * t ** 4 : startY * t;
+          return new THREE.Vector3(sx * startX * t, sy * y, 0);
+        };
+        for (let i = 0; i < steps; i++) points.push(at(i / steps), at((i + 1) / steps));
+
+        const tip = at(0.75);
+        const back = at(0.8).sub(tip).setLength(0.25);
+        const across = new THREE.Vector3(-back.y, back.x, 0).multiplyScalar(0.5);
+        points.push(tip, tip.clone().add(back).add(across), tip, tip.clone().add(back).sub(across));
       }
     }
   }

@@ -1,9 +1,10 @@
 import { Vector3 } from 'three';
 import './style.css';
+import { PARABOLA_TRAP } from './electricPresets';
 import { ARROWS, type ArrowName } from './arrows';
-import { kineticEnergy, potentialEnergy, totalEnergy, type Particle } from './physics';
+import { kineticEnergy, potentialEnergy, totalEnergy, type Particle, type Trap } from './physics';
 import { advance, slowMotionRate } from './playback';
-import { CONFIG, outline, PRESET_FIELDS, PRESETS, type PresetName } from './presets';
+import { CONFIG, outline, PRESET_ELECTRIC_FIELDS, PRESET_FIELDS, PRESETS, type PresetName } from './presets';
 import { SceneView } from './scene';
 import { peakAcceleration, Sound, soundLevel } from './sound';
 
@@ -21,6 +22,9 @@ const slowMotionBox = element<HTMLInputElement>('slow-motion');
 const fieldSlider = element<HTMLInputElement>('field');
 const fieldAxisSelect = element<HTMLSelectElement>('field-axis');
 const fieldLinesBox = element<HTMLInputElement>('field-lines');
+const eFieldSlider = element<HTMLInputElement>('e-field');
+const eFieldAxisSelect = element<HTMLSelectElement>('e-field-axis');
+const eFieldLinesBox = element<HTMLInputElement>('e-field-lines');
 const arrowsBox = element<HTMLInputElement>('arrows');
 const negativeBox = element<HTMLInputElement>('negative');
 const electricBox = element<HTMLInputElement>('electric');
@@ -38,7 +42,7 @@ for (const name of Object.keys(ARROWS) as ArrowName[]) {
   element('arrow-legend').append(legend[name]);
 }
 
-const params = { k: CONFIG.k, softening: CONFIG.softening, magneticField: new Vector3() };
+const params = { k: CONFIG.k, softening: CONFIG.softening, magneticField: new Vector3(), electricField: new Vector3(), trap: undefined as Trap | undefined };
 let speed = CONFIG.speed;
 /** The k slider's value. params.k is 0 instead while the electric force is off. */
 let coulombK = CONFIG.k;
@@ -49,14 +53,19 @@ let time = 0;
 /** Real seconds not yet used up by physics steps. */
 let pending = 0;
 
+/** Field demos are those with an external field; their charges need not interact. */
+function isDemo(preset: PresetName): boolean {
+  return !!(PRESET_FIELDS[preset] || PRESET_ELECTRIC_FIELDS[preset]);
+}
+
 /** Switch the electric force as the preset asks, and show the controls that go with it. */
 function applyElectric(): void {
-  const field = PRESET_FIELDS[presetSelect.value as PresetName];
-  // In magnetic demos the box decides. It is only offered with more than one charge.
-  const electric = !field || electricBox.checked;
+  const preset = presetSelect.value as PresetName;
+  // In field demos the box decides. It is only offered with more than one charge.
+  const electric = !isDemo(preset) || electricBox.checked;
   params.k = electric ? coulombK : 0;
   element('coulomb-controls').hidden = !electric;
-  legend.electric.hidden = !electric;
+  legend.electric.hidden = !electric && !PRESET_ELECTRIC_FIELDS[preset];
   // Charges that do not interact have no close encounters to slow down for.
   element('slow-motion-row').hidden = !electric;
 }
@@ -69,9 +78,9 @@ function slowMotion(): boolean {
 function reset(): void {
   const preset = presetSelect.value as PresetName;
   particles = PRESETS[preset](params);
-  element('electric-row').hidden = !PRESET_FIELDS[preset] || particles.length < 2;
-  // A magnetic demo with only one charge lets the user choose its sign.
-  const signOption = !!PRESET_FIELDS[preset] && particles.length === 1;
+  element('electric-row').hidden = !isDemo(preset) || particles.length < 2;
+  // A field demo with only one charge lets the user choose its sign.
+  const signOption = isDemo(preset) && particles.length === 1 && !params.trap;
   element('negative-row').hidden = !signOption;
   if (signOption && negativeBox.checked) particles[0].charge = -1;
   initialEnergy = totalEnergy(particles, params);
@@ -96,7 +105,15 @@ function updateReadout(): void {
   element('drift').textContent = (total - initialEnergy).toExponential(1);
 }
 
-/** Read the field controls. */
+/** Read the electric field controls. */
+function applyElectricField(): void {
+  const axis = eFieldAxisSelect.value as 'x' | 'y' | 'z';
+  element('e-field-value').textContent = eFieldSlider.value;
+  params.electricField.set(0, 0, 0)[axis] = Number(eFieldSlider.value);
+  view.setElectricField(params.electricField, !!params.trap);
+}
+
+/** Read the magnetic field controls. */
 function applyField(): void {
   const axis = fieldAxisSelect.value as 'x' | 'y' | 'z';
   element('field-value').textContent = fieldSlider.value;
@@ -114,16 +131,25 @@ function choosePreset(): void {
   const preset = presetSelect.value as PresetName;
   const field = PRESET_FIELDS[preset];
   // Show only the controls that do something for this preset.
-  element('magnetic-controls').hidden = !field;
+  const eField = PRESET_ELECTRIC_FIELDS[preset];
+  element('demo-controls').hidden = !isDemo(preset);
+  params.trap = preset === 'parabola' || preset === 'anchored' ? PARABOLA_TRAP : undefined;
+  element('electric-field-controls').hidden = !eField;
+  // The parabola's field has no single strength or axis to choose.
+  element('e-field-strength-row').hidden = !!params.trap;
+  element('e-field-axis-row').hidden = !!params.trap;
+  eFieldSlider.value = String(eField?.strength ?? 0);
+  eFieldAxisSelect.value = eField?.axis ?? 'y';
+  applyElectricField();
   element('magnetic-row').hidden = !field;
   magneticBox.checked = !!field;
-  electricBox.checked = !!field?.electricOn;
+  electricBox.checked = !!(field ?? eField)?.electricOn;
   applyElectric();
   fieldSlider.value = String(field?.strength ?? 0);
   fieldAxisSelect.value = field?.axis ?? 'z';
   applyField();
-  // Magnetic presets start with the force arrows on.
-  arrowsBox.checked = !!field;
+  // Field demos start with the force arrows on.
+  arrowsBox.checked = isDemo(preset);
   view.setArrowsVisible(arrowsBox.checked);
   reset();
 }
@@ -169,6 +195,13 @@ fieldAxisSelect.addEventListener('change', () => {
   applyField();
   reset();
 });
+for (const control of [eFieldSlider, eFieldAxisSelect]) {
+  control.addEventListener('input', () => {
+    applyElectricField();
+    reset();
+  });
+}
+eFieldLinesBox.addEventListener('change', () => view.setElectricFieldVisible(eFieldLinesBox.checked));
 negativeBox.addEventListener('change', reset);
 magneticBox.addEventListener('change', () => {
   applyField();
@@ -209,5 +242,6 @@ function frame(now: number): void {
 
 view.setTrailsVisible(trailsBox.checked);
 view.setFieldVisible(fieldLinesBox.checked);
+view.setElectricFieldVisible(eFieldLinesBox.checked);
 choosePreset();
 requestAnimationFrame(frame);

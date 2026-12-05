@@ -1,7 +1,8 @@
 import { Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { computeAccelerations, step, totalEnergy, totalMomentum, type Particle, type PhysicsParams } from './physics';
-import { CONFIG, outline, PRESET_FIELDS, PRESETS, type PresetName } from './presets';
+import { PARABOLA_TRAP } from './electricPresets';
+import { CONFIG, outline, PRESET_ELECTRIC_FIELDS, PRESET_FIELDS, PRESETS, type PresetName } from './presets';
 
 const params = { k: CONFIG.k, softening: CONFIG.softening };
 // The long runs take many small steps.
@@ -61,17 +62,22 @@ describe.each(Object.keys(PRESETS) as PresetName[])('preset "%s" over 30 time un
     // Magnetic demos with several charges are checked with the electric force switched on.
     const physics = params;
     const particles = PRESETS[name](physics);
-    const energy = totalEnergy(particles, physics);
     let worst = 0;
     const magneticField = new Vector3();
     if (field) magneticField[field.axis] = field.strength;
+    const eSetting = PRESET_ELECTRIC_FIELDS[name];
+    const electricField = new Vector3();
+    if (eSetting) electricField[eSetting.axis] = eSetting.strength;
+    const trap = name === 'parabola' || name === 'anchored' ? PARABOLA_TRAP : undefined;
+    const full = { ...physics, magneticField, electricField, trap };
+    const initial = totalEnergy(particles, full);
     run(particles, 30, () => {
-      worst = Math.max(worst, Math.abs(totalEnergy(particles, physics) - energy));
-    }, { ...physics, magneticField });
+      worst = Math.max(worst, Math.abs(totalEnergy(particles, full) - initial));
+    }, full);
 
     // An external field pushes on the system, so momentum is only conserved without one.
-    if (!field) for (const component of totalMomentum(particles)) expect(component).toBeCloseTo(0, 9);
-    expect(worst / Math.abs(energy)).toBeLessThan(0.02);
+    if (!field && !eSetting) for (const component of totalMomentum(particles)) expect(component).toBeCloseTo(0, 9);
+    expect(worst / Math.abs(initial)).toBeLessThan(0.02);
   });
 });
 
@@ -104,6 +110,41 @@ describe('magnetic field', () => {
     // Radius of the circle is m v / (|q| B).
     expect(position.x).toBeCloseTo(0.5, 6);
     expect(position.y).toBeCloseTo(-0.5 * charge, 6);
+  });
+});
+
+describe('preset "parabola"', () => {
+  it('swings back and forth along the same parabola', () => {
+    const particles = PRESETS.parabola(params);
+    const { position } = particles[0];
+    let left = 0;
+    let right = 0;
+    run(particles, 30, () => {
+      left = Math.min(left, position.x);
+      right = Math.max(right, position.x);
+      expect(position.y).toBeCloseTo(2 - 4 * position.x ** 2, 4);
+    }, { ...params, k: 0, trap: PARABOLA_TRAP });
+    expect(left).toBeCloseTo(-1, 4);
+    expect(right).toBeCloseTo(1, 4);
+  });
+});
+
+describe('preset "anchored"', () => {
+  it('keeps the base charges near home and the swinging charge close to its parabola', () => {
+    const particles = PRESETS.anchored(params);
+    const [swinger, ...base] = particles;
+    let wander = 0;
+    let width = 0;
+    let offCurve = 0;
+    run(particles, 30, () => {
+      for (const p of base) wander = Math.max(wander, p.position.distanceTo(p.tether!.home));
+      const { x, y } = swinger.position;
+      width = Math.max(width, Math.abs(x));
+      offCurve = Math.max(offCurve, Math.abs(y - (2 - 4 * x * x)));
+    }, { ...params, trap: PARABOLA_TRAP });
+    expect(wander).toBeLessThan(1);
+    expect(width).toBeLessThan(1.05);
+    expect(offCurve).toBeLessThan(0.2);
   });
 });
 
