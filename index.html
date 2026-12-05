@@ -19,7 +19,7 @@
       <label>
         Preset
         <select id="preset">
-          <optgroup label="Electric only">
+          <optgroup label="Charges only">
             <option value="rest">At rest</option>
             <option value="swirl">Swirl</option>
             <option value="nudge">Random nudge</option>
@@ -29,6 +29,13 @@
             <option value="collision">Colliding pairs</option>
             <option value="cube">Cube</option>
             <option value="octahedron">Octahedron</option>
+          </optgroup>
+          <optgroup label="Electric field">
+            <option value="parabola">1. Parabola</option>
+            <option value="anchored">2. Parabola with anchors</option>
+            <option value="mirrored">3. Opposite signs</option>
+            <option value="angles">4. Launch angles</option>
+            <option value="dipole">5. Dipole</option>
           </optgroup>
           <optgroup label="Magnetic field">
             <option value="single">1. One charge</option>
@@ -56,8 +63,23 @@
           <input id="softening" type="range" min="0.05" max="0.5" step="0.01" />
         </label>
       </div>
-      <div id="magnetic-controls" class="group">
+      <div id="demo-controls" class="group">
         <label id="negative-row" class="check"><input id="negative" type="checkbox" /> Negative charge</label>
+        <div id="electric-field-controls" class="group">
+          <label id="e-field-strength-row">
+            <span>Electric field E <output id="e-field-value"></output></span>
+            <input id="e-field" type="range" min="-3" max="3" step="0.1" />
+          </label>
+          <label id="e-field-axis-row">
+            Field axis
+            <select id="e-field-axis">
+              <option value="x">X</option>
+              <option value="y">Y</option>
+              <option value="z">Z</option>
+            </select>
+          </label>
+          <label class="check"><input id="e-field-lines" type="checkbox" checked /> Field lines</label>
+        </div>
         <div id="field-controls" class="group">
           <label>
             <span>Magnetic field B <output id="field-value"></output></span>
@@ -103,7 +125,7 @@
         <dd id="drift"></dd>
       </dl>
 
-      <p>Drag to orbit, scroll to zoom. Changing k, ε, the field direction, the charge sign or either force restarts the run.</p>
+      <p>Drag to orbit, scroll to zoom. Changing k, ε, the electric field, the magnetic field direction, the charge sign or either force restarts the run.</p>
     </aside>
 
     <script type="module" src="/src/main.ts"></script>

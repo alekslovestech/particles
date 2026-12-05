@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { ELECTRIC_FIELDS, ELECTRIC_PRESETS, type ElectricPresetName } from './electricPresets';
 import { MAGNETIC_FIELDS, MAGNETIC_PRESETS, type FieldSetting, type MagneticPresetName } from './magneticPresets';
 import { computeAccelerations, type Particle, type PhysicsParams } from './physics';
 import { CONFIG, particle } from './presetBase';
@@ -15,7 +16,11 @@ export type PresetName =
   | 'collision'
   | 'cube'
   | 'octahedron'
-  | MagneticPresetName;
+  | MagneticPresetName
+  | ElectricPresetName;
+
+/** Electric field that a preset starts with. Presets not listed have none. */
+export const PRESET_ELECTRIC_FIELDS: Partial<Record<PresetName, FieldSetting>> = ELECTRIC_FIELDS;
 
 /** Magnetic field that a preset starts with. Presets not listed have none. */
 export const PRESET_FIELDS: Partial<Record<PresetName, FieldSetting>> = MAGNETIC_FIELDS;
@@ -176,6 +181,7 @@ export const PRESETS: Record<PresetName, (params: PhysicsParams) => Particle[]> 
   cube,
   octahedron,
   ...MAGNETIC_PRESETS,
+  ...ELECTRIC_PRESETS,
 };
 
 function spread(): number {
