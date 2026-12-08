@@ -55,4 +55,4 @@ Magnetic field demos, each showing one idea. The charges do not act on each othe
 
 Tetrahedron, Cube and Octahedron also draw a wireframe of their starting shape.
 
-Constants are in `src/presetBase.ts`. Electric presets are in `src/presets.ts`, magnetic ones in `src/magneticPresets.ts`, electric field ones in `src/electricPresets.ts`.
+Constants are in `src/presets/presetBase.ts`. Electric presets are in `src/presets/index.ts`, magnetic ones in `src/presets/magneticPresets.ts`, electric field ones in `src/presets/electricPresets.ts`.

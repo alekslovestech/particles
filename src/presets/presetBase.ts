@@ -1,6 +1,6 @@
 /** What the electric and magnetic presets share. */
 import { Vector3 } from 'three';
-import type { Particle } from './physics';
+import type { Particle } from '../physics';
 
 export const CONFIG = {
   k: 1,

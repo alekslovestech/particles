@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import './style.css';
-import { PARABOLA_TRAP } from './electricPresets';
+import { PARABOLA_TRAP } from './presets/electricPresets';
 import { ARROWS, type ArrowName } from './arrows';
 import { kineticEnergy, potentialEnergy, totalEnergy, type Particle, type Trap } from './physics';
 import { advance, slowMotionRate } from './playback';

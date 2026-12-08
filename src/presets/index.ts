@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { ELECTRIC_FIELDS, ELECTRIC_PRESETS, type ElectricPresetName } from './electricPresets';
 import { MAGNETIC_FIELDS, MAGNETIC_PRESETS, type FieldSetting, type MagneticPresetName } from './magneticPresets';
-import { computeAccelerations, type Particle, type PhysicsParams } from './physics';
+import { computeAccelerations, type Particle, type PhysicsParams } from '../physics';
 import { CONFIG, particle } from './presetBase';
 
 export { CONFIG };

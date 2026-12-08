@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { peakAcceleration, soundLevel } from './sound';
+import { peakAcceleration, soundLevel } from '../sound';
 
 describe('sound', () => {
   it('follows the net acceleration, electric and magnetic together', () => {
