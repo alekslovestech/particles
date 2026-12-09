@@ -2,7 +2,9 @@
 export const ARROWS = {
   velocity: { label: 'Velocity', color: '#ffffff' },
   magnetic: { label: 'Magnetic force', color: '#ffd24a' },
-  electric: { label: 'Electric force', color: '#4ade80' },
+  field: { label: 'Electric field force', color: '#4ade80' },
+  charges: { label: 'Force from other charges', color: '#38bdf8' },
+  net: { label: 'Net force', color: '#f472b6' },
 } as const;
 
 export type ArrowName = keyof typeof ARROWS;

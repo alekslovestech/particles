@@ -1,4 +1,6 @@
+import { Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { accelerationParts, computeAccelerations } from '../physics';
 import { ELECTRIC_PRESETS, PARABOLA_TRAP, type ElectricPresetName } from '../presets/electricPresets';
 import { expectConservation, params, run } from './testHelpers';
 import { PRESETS } from '../presets';
@@ -42,5 +44,43 @@ describe('preset "anchored"', () => {
     expect(wander).toBeLessThan(1);
     expect(width).toBeLessThan(1.05);
     expect(offCurve).toBeLessThan(0.2);
+  });
+});
+
+describe('acceleration parts', () => {
+  const field = new Vector3(0, -0.5, 0);
+
+  it('add up to the whole acceleration', () => {
+    for (const name of ['dipole', 'anchored'] as const) {
+      const particles = PRESETS[name](params);
+      const physics = name === 'anchored' ? { ...params, trap: PARABOLA_TRAP } : { ...params, electricField: field };
+      const { field: f, charges, spring } = accelerationParts(particles, physics);
+      computeAccelerations(particles, physics).forEach((total, i) => {
+        const sum = new Vector3().add(f[i]).add(charges[i]).add(spring[i]);
+        expect(sum.distanceTo(total)).toBeCloseTo(0, 12);
+      });
+    }
+  });
+
+  it('keep the field and the charges apart', () => {
+    const particles = PRESETS.dipole(params);
+    const noField = accelerationParts(particles, params);
+    const noCharges = accelerationParts(particles, { ...params, k: 0, electricField: field });
+    for (const a of [...noField.field, ...noCharges.charges, ...noField.spring]) expect(a.length()).toBe(0);
+    expect(noField.charges[0].length()).toBeGreaterThan(0);
+    // Each charge is pushed along or against the field, according to its sign.
+    expect(noCharges.field[0].y).toBeCloseTo(-0.5, 12);
+    expect(noCharges.field[1].y).toBeCloseTo(0.5, 12);
+  });
+
+  it('leave the tethered charges out of the field and the swinging charge out of the spring', () => {
+    const particles = PRESETS.anchored(params);
+    const { field: f, spring } = accelerationParts(particles, { ...params, trap: PARABOLA_TRAP });
+    expect(f[0].length()).toBeGreaterThan(0);
+    expect(spring[0].length()).toBe(0);
+    for (const i of [1, 2]) {
+      expect(f[i].length()).toBe(0);
+      expect(spring[i].length()).toBeGreaterThan(0);
+    }
   });
 });

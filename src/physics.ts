@@ -41,19 +41,29 @@ export interface PhysicsParams {
 /** Scratch vector, reused so that the pair loop does not allocate. */
 const offset = new Vector3();
 
-/** Acceleration of every particle due to all the others and the external electric field. */
-export function computeAccelerations(particles: Particle[], { k, softening, electricField, trap }: PhysicsParams): Vector3[] {
-  const acc = particles.map((p) => {
-    const a = new Vector3();
-    if (p.tether) return a.subVectors(p.position, p.tether.home).multiplyScalar(-p.tether.stiffness / p.mass);
-    if (electricField) a.addScaledVector(electricField, p.charge / p.mass);
+const zeros = (n: number): Vector3[] => Array.from({ length: n }, () => new Vector3());
+
+/** Add the pull of each particle's tether, if it has one. */
+function addSprings(acc: Vector3[], particles: Particle[]): void {
+  particles.forEach((p, i) => {
+    if (p.tether) acc[i].addScaledVector(offset.subVectors(p.position, p.tether.home), -p.tether.stiffness / p.mass);
+  });
+}
+
+/** Add the external electric field's push. Tethered particles are shielded from it. */
+function addField(acc: Vector3[], particles: Particle[], { electricField, trap }: PhysicsParams): void {
+  particles.forEach((p, i) => {
+    if (p.tether) return;
+    if (electricField) acc[i].addScaledVector(electricField, p.charge / p.mass);
     if (trap) {
       const pull = offset.subVectors(p.position, trap.center).multiply(TRAP_SHAPE);
-      a.addScaledVector(pull, (-trap.strength * p.charge) / p.mass);
+      acc[i].addScaledVector(pull, (-trap.strength * p.charge) / p.mass);
     }
-    return a;
   });
+}
 
+/** Add what the particles do to each other. */
+function addCharges(acc: Vector3[], particles: Particle[], { k, softening }: PhysicsParams): void {
   for (let i = 0; i < particles.length; i++) {
     for (let j = i + 1; j < particles.length; j++) {
       const a = particles[i];
@@ -67,7 +77,34 @@ export function computeAccelerations(particles: Particle[], { k, softening, elec
       acc[j].addScaledVector(offset, -s / b.mass);
     }
   }
+}
+
+/** Acceleration of every particle due to all the others and the external electric field. */
+export function computeAccelerations(particles: Particle[], params: PhysicsParams): Vector3[] {
+  const acc = zeros(particles.length);
+  addSprings(acc, particles);
+  addField(acc, particles, params);
+  addCharges(acc, particles, params);
   return acc;
+}
+
+/** The accelerations of computeAccelerations, split by where they come from. */
+export interface AccelerationParts {
+  /** The external electric field, uniform or the trap. */
+  field: Vector3[];
+  /** The other particles. */
+  charges: Vector3[];
+  /** The tether holding a particle near its home. */
+  spring: Vector3[];
+}
+
+/** Slower than computeAccelerations, and meant for display. */
+export function accelerationParts(particles: Particle[], params: PhysicsParams): AccelerationParts {
+  const parts = { field: zeros(particles.length), charges: zeros(particles.length), spring: zeros(particles.length) };
+  addField(parts.field, particles, params);
+  addCharges(parts.charges, particles, params);
+  addSprings(parts.spring, particles);
+  return parts;
 }
 
 const axis = new Vector3();
@@ -128,6 +165,64 @@ export function potentialEnergy(particles: Particle[], { k, softening, electricF
     }
   }
   return total;
+}
+
+/** Whether a positive and a negative charge are closer than `distance`. */
+export function oppositeChargesMeet(particles: Particle[], distance: number): boolean {
+  for (let i = 0; i < particles.length; i++) {
+    for (let j = i + 1; j < particles.length; j++) {
+      const a = particles[i];
+      const b = particles[j];
+      if (a.charge * b.charge < 0 && a.position.distanceTo(b.position) < distance) return true;
+    }
+  }
+  return false;
+}
+
+/** Charges further than this from the centre of mass may have escaped. */
+export const ESCAPE_RADIUS = 10;
+
+/**
+ * Energy of one particle, measured from the centre of mass: its kinetic energy plus
+ * half of the potential energy of each pair it is in. Positive means the pull of
+ * the others cannot hold it. Exact when the particles leave symmetrically, and a
+ * good guide otherwise.
+ */
+export function escapeEnergy(particles: Particle[], index: number, { k, softening }: PhysicsParams): number {
+  const mass = particles.reduce((sum, p) => sum + p.mass, 0);
+  const drift = new Vector3();
+  for (const p of particles) drift.addScaledVector(p.velocity, p.mass / mass);
+
+  const me = particles[index];
+  let energy = 0.5 * me.mass * me.velocity.distanceToSquared(drift);
+  particles.forEach((other, j) => {
+    if (j === index) return;
+    const r = Math.sqrt(me.position.distanceToSquared(other.position) + softening * softening);
+    energy += (0.5 * k * me.charge * other.charge) / r;
+  });
+  return energy;
+}
+
+/** The speed an escaping particle settles at, far away, relative to the centre of mass. */
+export function escapeSpeed(particles: Particle[], index: number, params: PhysicsParams): number {
+  return Math.sqrt((2 * Math.max(escapeEnergy(particles, index, params), 0)) / particles[index].mass);
+}
+
+/**
+ * Whether a particle is far from the centre of mass, moving away from it, and has
+ * more energy than the pull of the others can take back: it will never return.
+ */
+export function hasEscaped(particles: Particle[], index: number, params: PhysicsParams): boolean {
+  const mass = particles.reduce((sum, p) => sum + p.mass, 0);
+  const centre = new Vector3();
+  const drift = new Vector3();
+  for (const p of particles) {
+    centre.addScaledVector(p.position, p.mass / mass);
+    drift.addScaledVector(p.velocity, p.mass / mass);
+  }
+  const away = particles[index].position.clone().sub(centre);
+  const moving = particles[index].velocity.clone().sub(drift);
+  return away.length() > ESCAPE_RADIUS && away.dot(moving) > 0 && escapeEnergy(particles, index, params) > 0;
 }
 
 export function totalEnergy(particles: Particle[], params: PhysicsParams): number {

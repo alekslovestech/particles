@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { computeAccelerations, type Particle } from '../physics';
+import { computeAccelerations, escapeSpeed, hasEscaped, oppositeChargesMeet, type Particle } from '../physics';
 import { ELECTRIC_PRESETS } from '../presets/electricPresets';
 import { MAGNETIC_PRESETS } from '../presets/magneticPresets';
 import { expectConservation, params, run } from './testHelpers';
@@ -46,7 +46,7 @@ describe('forces', () => {
   });
 
   it('are equal and opposite, summing to zero', () => {
-    const acc = computeAccelerations(PRESETS.nudge(params), params);
+    const acc = computeAccelerations(PRESETS.oscillating4(params), params);
     const sum = acc.reduce((s, a) => s.add(a), new Vector3());
     for (const component of sum) expect(component).toBeCloseTo(0, 12);
   });
@@ -58,7 +58,7 @@ describe('forces', () => {
   });
 });
 
-describe.each(['orbit', 'square'] as const)('preset "%s"', (name) => {
+describe.each(['orbit', 'square', 'squareNudged'] as const)('preset "%s"', (name) => {
   it('turns as a rigid shape at first', () => {
     const particles = PRESETS[name](params);
     const radius = particles[1].position.length();
@@ -71,9 +71,7 @@ describe.each(['orbit', 'square'] as const)('preset "%s"', (name) => {
 describe('outline', () => {
   it.each([
     ['tetrahedron', 6],
-    ['cube', 12],
-    ['octahedron', 12],
-    ['rest', 0],
+    ['oscillating4', 0],
   ] as const)('of "%s" has %i edges of equal length', (name, count) => {
     const edges = outline(name, PRESETS[name](params));
     expect(edges).toHaveLength(count);
@@ -82,17 +80,124 @@ describe('outline', () => {
   });
 });
 
-describe('preset "rest"', () => {
-  it('keeps positives on X and negatives on Y while passing through the centre', () => {
-    const particles = PRESETS.rest(params);
-    let crossed = false;
-    run(particles, 15, () => {
+describe('preset "oscillating4"', () => {
+  it('keeps each pair on its axis, taking turns on the inside', () => {
+    const particles = PRESETS.oscillating4(params);
+    let positivesInside = true;
+    let swaps = 0;
+    run(particles, 30, () => {
       const [p1, p2, n1, n2] = particles.map((p) => p.position);
-      crossed ||= p1.x < 0;
       for (const off of [p1.y, p1.z, p2.y, p2.z, n1.x, n1.z, n2.x, n2.z]) {
         expect(Math.abs(off)).toBeLessThan(1e-6);
       }
+      // The two pairs are never both near the centre.
+      expect(Math.hypot(p1.x, n1.y)).toBeGreaterThan(0.5);
+      if (Math.abs(p1.x) < Math.abs(n1.y) !== positivesInside) {
+        positivesInside = !positivesInside;
+        swaps++;
+      }
     });
-    expect(crossed).toBe(true);
+    expect(swaps).toBeGreaterThan(3);
+  });
+});
+
+describe('preset "oscillating3"', () => {
+  it('has the negative and the pair trade places without any two charges coming close', () => {
+    const particles = PRESETS.oscillating3(params);
+    const [p1, p2, n] = particles.map((p) => p.position);
+    let pairWider = true;
+    let swaps = 0;
+    run(particles, 30, () => {
+      const across = p1.distanceTo(p2);
+      const toNegative = p1.distanceTo(n);
+      expect(Math.min(across, toNegative)).toBeGreaterThan(1);
+      if (across > toNegative !== pairWider) {
+        pairWider = !pairWider;
+        swaps++;
+      }
+      expect(Math.abs(p1.z) + Math.abs(p2.z) + Math.abs(n.z)).toBe(0);
+    });
+    expect(swaps).toBeGreaterThan(3);
+  });
+});
+
+describe('preset "repel"', () => {
+  it('pushes the charges apart for good, towards a steady speed', () => {
+    const particles = PRESETS.repel(params);
+    let gap = particles[0].position.distanceTo(particles[1].position);
+    run(particles, 30, () => {
+      const next = particles[0].position.distanceTo(particles[1].position);
+      expect(next).toBeGreaterThanOrEqual(gap);
+      gap = next;
+    });
+    expect(gap).toBeGreaterThan(20);
+    // Energy 1/2 shared between two equal speeds: v = sqrt(k / 2) at infinity.
+    expect(particles[1].velocity.length()).toBeCloseTo(Math.sqrt(params.k / 2), 1);
+  });
+});
+
+describe('preset "attract"', () => {
+  it('brings the charges together along the line joining them, until they meet', () => {
+    const particles = PRESETS.attract(params);
+    expect(oppositeChargesMeet(particles, params.softening)).toBe(false);
+    let met = false;
+    run(particles, 30, () => {
+      met ||= oppositeChargesMeet(particles, params.softening);
+    });
+    expect(met).toBe(true);
+    for (const p of particles) expect(Math.abs(p.position.y) + Math.abs(p.position.z)).toBe(0);
+  });
+
+  it('is not a meeting for charges of the same sign, or too far apart', () => {
+    expect(oppositeChargesMeet(PRESETS.repel(params), 10)).toBe(false);
+    expect(oppositeChargesMeet(PRESETS.attract(params), 1.9)).toBe(false);
+    expect(oppositeChargesMeet(PRESETS.attract(params), 2.1)).toBe(true);
+  });
+});
+
+describe('escape', () => {
+  it('is reported for charges that fly apart for good, with the speed they settle at', () => {
+    const particles = PRESETS.repel(params);
+    expect(particles.some((_, i) => hasEscaped(particles, i, params))).toBe(false);
+    const predicted = escapeSpeed(particles, 0, params);
+    // The softening trims the starting energy a little, so this is just under sqrt(k / 2).
+    expect(predicted).toBeCloseTo(Math.sqrt(params.k / 2), 2);
+    run(particles, 30, undefined);
+    expect(particles.map((_, i) => hasEscaped(particles, i, params))).toEqual([true, true]);
+    expect(particles[0].velocity.length()).toBeCloseTo(predicted, 1);
+  });
+
+  it.each(['oscillating3', 'oscillating4', 'attract', 'orbit'] as const)('is never reported for "%s"', (name) => {
+    const particles = PRESETS[name](params);
+    run(particles, 30, () => {
+      expect(particles.some((_, i) => hasEscaped(particles, i, params))).toBe(false);
+    });
+  });
+
+  it('needs the charge to be moving outward', () => {
+    const particles = PRESETS.repel(params);
+    particles[0].position.set(-50, 0, 0);
+    particles[0].velocity.set(5, 0, 0);
+    expect(hasEscaped(particles, 0, params)).toBe(false);
+    particles[0].velocity.set(-5, 0, 0);
+    expect(hasEscaped(particles, 0, params)).toBe(true);
+  });
+});
+
+describe('spinning square', () => {
+  const spread = (particles: Particle[]) => {
+    const radii = particles.map((p) => p.position.length());
+    return Math.max(...radii) - Math.min(...radii);
+  };
+
+  it('stays a rigid square for as long as it is perfectly balanced', () => {
+    const particles = PRESETS.square(params);
+    run(particles, 60, () => expect(spread(particles)).toBeLessThan(0.01));
+  });
+
+  it('breaks up once a corner is nudged', () => {
+    const particles = PRESETS.squareNudged(params);
+    run(particles, 30);
+    expect(spread(particles)).toBeGreaterThan(1);
   });
 });
