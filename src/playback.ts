@@ -32,14 +32,15 @@ export interface PlaybackOptions {
 /**
  * Take as many physics steps as fit into `budget` real seconds. The rate is
  * checked before every step, so a fast approach cannot skip past the slow zone.
- * Returns the unused real time, to be added to the next budget.
+ * Returns the unused real time, to be added to the next budget. If `onStep`
+ * returns true, playback stops there and the rest of the budget is dropped.
  */
 export function advance(
   particles: Particle[],
   budget: number,
   params: PhysicsParams,
   { dt, speed, slowMotion }: PlaybackOptions,
-  onStep: () => void,
+  onStep: () => boolean | void,
 ): number {
   for (;;) {
     const rate = slowMotion ? slowMotionRate(particles) : 1;
@@ -47,6 +48,6 @@ export function advance(
     if (budget < cost) return budget;
     step(particles, dt, params);
     budget -= cost;
-    onStep();
+    if (onStep() === true) return 0;
   }
 }

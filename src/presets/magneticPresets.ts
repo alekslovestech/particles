@@ -4,7 +4,7 @@
  * more than one charge allows.
  */
 import { Vector3 } from 'three';
-import type { Particle } from './physics';
+import type { Particle } from '../physics';
 import { particle } from './presetBase';
 
 export type MagneticPresetName = 'single' | 'opposite' | 'speeds' | 'helix' | 'trap';

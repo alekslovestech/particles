@@ -1,0 +1,86 @@
+import { Vector3 } from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { accelerationParts, computeAccelerations } from '../physics';
+import { ELECTRIC_PRESETS, PARABOLA_TRAP, type ElectricPresetName } from '../presets/electricPresets';
+import { expectConservation, params, run } from './testHelpers';
+import { PRESETS } from '../presets';
+
+// The long runs take many small steps.
+vi.setConfig({ testTimeout: 60_000 });
+
+describe.each(Object.keys(ELECTRIC_PRESETS) as ElectricPresetName[])('preset "%s" over 30 time units', (name) => {
+  it('conserves momentum and energy', () => expectConservation(name));
+});
+
+describe('preset "parabola"', () => {
+  it('swings back and forth along the same parabola', () => {
+    const particles = PRESETS.parabola(params);
+    const { position } = particles[0];
+    let left = 0;
+    let right = 0;
+    run(particles, 30, () => {
+      left = Math.min(left, position.x);
+      right = Math.max(right, position.x);
+      expect(position.y).toBeCloseTo(2 - 4 * position.x ** 2, 4);
+    }, { ...params, k: 0, trap: PARABOLA_TRAP });
+    expect(left).toBeCloseTo(-1, 4);
+    expect(right).toBeCloseTo(1, 4);
+  });
+});
+
+describe('preset "anchored"', () => {
+  it('keeps the base charges near home and the swinging charge close to its parabola', () => {
+    const particles = PRESETS.anchored(params);
+    const [swinger, ...base] = particles;
+    let wander = 0;
+    let width = 0;
+    let offCurve = 0;
+    run(particles, 30, () => {
+      for (const p of base) wander = Math.max(wander, p.position.distanceTo(p.tether!.home));
+      const { x, y } = swinger.position;
+      width = Math.max(width, Math.abs(x));
+      offCurve = Math.max(offCurve, Math.abs(y - (2 - 4 * x * x)));
+    }, { ...params, trap: PARABOLA_TRAP });
+    expect(wander).toBeLessThan(1);
+    expect(width).toBeLessThan(1.05);
+    expect(offCurve).toBeLessThan(0.2);
+  });
+});
+
+describe('acceleration parts', () => {
+  const field = new Vector3(0, -0.5, 0);
+
+  it('add up to the whole acceleration', () => {
+    for (const name of ['dipole', 'anchored'] as const) {
+      const particles = PRESETS[name](params);
+      const physics = name === 'anchored' ? { ...params, trap: PARABOLA_TRAP } : { ...params, electricField: field };
+      const { field: f, charges, spring } = accelerationParts(particles, physics);
+      computeAccelerations(particles, physics).forEach((total, i) => {
+        const sum = new Vector3().add(f[i]).add(charges[i]).add(spring[i]);
+        expect(sum.distanceTo(total)).toBeCloseTo(0, 12);
+      });
+    }
+  });
+
+  it('keep the field and the charges apart', () => {
+    const particles = PRESETS.dipole(params);
+    const noField = accelerationParts(particles, params);
+    const noCharges = accelerationParts(particles, { ...params, k: 0, electricField: field });
+    for (const a of [...noField.field, ...noCharges.charges, ...noField.spring]) expect(a.length()).toBe(0);
+    expect(noField.charges[0].length()).toBeGreaterThan(0);
+    // Each charge is pushed along or against the field, according to its sign.
+    expect(noCharges.field[0].y).toBeCloseTo(-0.5, 12);
+    expect(noCharges.field[1].y).toBeCloseTo(0.5, 12);
+  });
+
+  it('leave the tethered charges out of the field and the swinging charge out of the spring', () => {
+    const particles = PRESETS.anchored(params);
+    const { field: f, spring } = accelerationParts(particles, { ...params, trap: PARABOLA_TRAP });
+    expect(f[0].length()).toBeGreaterThan(0);
+    expect(spring[0].length()).toBe(0);
+    for (const i of [1, 2]) {
+      expect(f[i].length()).toBe(0);
+      expect(spring[i].length()).toBeGreaterThan(0);
+    }
+  });
+});

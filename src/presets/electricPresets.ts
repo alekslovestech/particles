@@ -4,7 +4,7 @@
  */
 import { Vector3 } from 'three';
 import type { FieldSetting } from './magneticPresets';
-import type { Particle, Trap } from './physics';
+import type { Particle, Trap } from '../physics';
 import { particle } from './presetBase';
 
 export type ElectricPresetName = 'parabola' | 'anchored' | 'mirrored' | 'angles' | 'dipole';

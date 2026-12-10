@@ -1,21 +1,21 @@
 import { Vector3 } from 'three';
 import { ELECTRIC_FIELDS, ELECTRIC_PRESETS, type ElectricPresetName } from './electricPresets';
 import { MAGNETIC_FIELDS, MAGNETIC_PRESETS, type FieldSetting, type MagneticPresetName } from './magneticPresets';
-import { computeAccelerations, type Particle, type PhysicsParams } from './physics';
+import { computeAccelerations, type Particle, type PhysicsParams } from '../physics';
 import { CONFIG, particle } from './presetBase';
 
 export { CONFIG };
 
 export type PresetName =
-  | 'rest'
-  | 'swirl'
-  | 'nudge'
+  | 'oscillating3'
+  | 'oscillating4'
+  | 'repel'
+  | 'attract'
   | 'orbit'
   | 'square'
+  | 'squareNudged'
   | 'tetrahedron'
   | 'collision'
-  | 'cube'
-  | 'octahedron'
   | MagneticPresetName
   | ElectricPresetName;
 
@@ -36,8 +36,27 @@ function atRest(): Particle[] {
   ];
 }
 
-function withVelocities(velocities: Vector3[]): Particle[] {
-  return atRest().map((p, i) => ({ ...p, velocity: velocities[i] }));
+/**
+ * Two positives and one negative, released at rest, centred on the origin. The
+ * negative swings in towards the pair while the pair spreads apart, then they
+ * swap back, and no two charges ever come close.
+ */
+function triangle(): Particle[] {
+  const half = 0.6 * CONFIG.distance;
+  const height = 1.4 * CONFIG.distance;
+  return [
+    particle(+1, new Vector3(half, -height / 3, 0)),
+    particle(+1, new Vector3(-half, -height / 3, 0)),
+    particle(-1, new Vector3(0, (2 * height) / 3, 0)),
+  ];
+}
+
+/**
+ * The same cross with the positives much closer in. The two pairs then take turns
+ * on the inside, so all four never crowd the centre together.
+ */
+function alternating(): Particle[] {
+  return atRest().map((p) => (p.charge > 0 ? { ...p, position: p.position.multiplyScalar(0.5) } : p));
 }
 
 /**
@@ -60,7 +79,10 @@ function orbitingPair(separation: number, params: PhysicsParams): Particle[] {
   return spinning([particle(+1, new Vector3(r, 0, 0)), particle(-1, new Vector3(-r, 0, 0))], params);
 }
 
-/** Alternating charges on a square, rotating as a rigid shape until it breaks up. */
+/**
+ * Alternating charges on a square, each given the speed that keeps it on a circle.
+ * Perfectly balanced, so by symmetry it keeps rotating as a rigid shape.
+ */
 function spinningSquare(params: PhysicsParams): Particle[] {
   const d = CONFIG.distance;
   const particles = spinning(
@@ -72,7 +94,15 @@ function spinningSquare(params: PhysicsParams): Particle[] {
     ],
     params,
   );
-  // A perfectly symmetric square never breaks up in the simulation, so offset one corner slightly.
+  return particles;
+}
+
+/**
+ * The same square with one corner offset slightly. The balance is unstable, so the
+ * offset grows until the square breaks up and one charge is flung out.
+ */
+function nudgedSquare(params: PhysicsParams): Particle[] {
+  const particles = spinningSquare(params);
   particles[0].position.x += 0.01;
   return particles;
 }
@@ -107,41 +137,18 @@ function collidingPairs(params: PhysicsParams): Particle[] {
   return [...left, ...right];
 }
 
-/** Alternating charges on the corners of a cube, like a fragment of a salt crystal. */
-function cube(): Particle[] {
+/** Two charges released at rest, side by side. */
+function releasedPair(second: number): Particle[] {
   const h = CONFIG.distance / 2;
-  const particles: Particle[] = [];
-  for (const x of [-1, 1]) {
-    for (const y of [-1, 1]) {
-      for (const z of [-1, 1]) particles.push(particle(x * y * z, new Vector3(x, y, z).multiplyScalar(h)));
-    }
-  }
-  return particles;
-}
-
-/**
- * Positives on X, negatives on Y, and one of each on Z. Opposite charges share 8 of
- * the 12 edges, the most possible with three of each.
- */
-function octahedron(): Particle[] {
-  const d = CONFIG.distance;
-  return [
-    particle(+1, new Vector3(d, 0, 0)),
-    particle(+1, new Vector3(-d, 0, 0)),
-    particle(-1, new Vector3(0, d, 0)),
-    particle(-1, new Vector3(0, -d, 0)),
-    particle(+1, new Vector3(0, 0, d)),
-    particle(-1, new Vector3(0, 0, -d)),
-  ];
+  return [particle(+1, new Vector3(-h, 0, 0)), particle(second, new Vector3(h, 0, 0))];
 }
 
 /** Edges of the starting shape, for presets that have one worth drawing. */
 export function outline(name: PresetName, particles: Particle[]): [Vector3, Vector3][] {
-  const solids: PresetName[] = ['tetrahedron', 'cube', 'octahedron'];
-  if (!solids.includes(name)) return [];
+  if (name !== 'tetrahedron') return [];
 
   const distance = (a: Particle, b: Particle) => a.position.distanceTo(b.position);
-  // On these solids, the edges join the closest corners.
+  // On a regular tetrahedron, the edges join the closest corners.
   const shortest = Math.min(...particles.slice(1).map((p) => distance(particles[0], p)));
 
   const edges: [Vector3, Vector3][] = [];
@@ -157,33 +164,16 @@ export function outline(name: PresetName, particles: Particle[]): [Vector3, Vect
 
 /** Presets get the current constants, so that orbital speeds can match them. */
 export const PRESETS: Record<PresetName, (params: PhysicsParams) => Particle[]> = {
-  rest: atRest,
-
-  // The velocities sum to zero, so the system as a whole does not drift.
-  swirl: () =>
-    withVelocities([
-      new Vector3(0, 0.3, 0.25),
-      new Vector3(0, -0.3, 0.25),
-      new Vector3(-0.3, 0, -0.25),
-      new Vector3(0.3, 0, -0.25),
-    ]),
-
-  nudge: () => {
-    const random = atRest().map(() => new Vector3(spread(), spread(), spread()));
-    const mean = random.reduce((sum, v) => sum.add(v), new Vector3()).divideScalar(random.length);
-    return withVelocities(random.map((v) => v.sub(mean)));
-  },
+  oscillating3: triangle,
+  oscillating4: alternating,
+  repel: () => releasedPair(+1),
+  attract: () => releasedPair(-1),
 
   orbit: (params) => orbitingPair(2, params),
   square: spinningSquare,
+  squareNudged: nudgedSquare,
   tetrahedron,
   collision: collidingPairs,
-  cube,
-  octahedron,
   ...MAGNETIC_PRESETS,
   ...ELECTRIC_PRESETS,
 };
-
-function spread(): number {
-  return (Math.random() - 0.5) * 0.4;
-}

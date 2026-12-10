@@ -25,21 +25,21 @@ Off by default. A tone is heard only while the net acceleration of some charge i
 
 ## Presets
 
-The dropdown groups them into charges only, electric field and magnetic field. Field controls appear only for the matching group.
+Two dropdowns: a category (charges only, electric field or magnetic field) and the presets in it. Field controls appear only for the field categories. Arrows show each charge's velocity; in the field categories they also show the magnetic force, the force from the electric field and the force from the other charges as separate arrows, and a net force arrow on request. The spring that holds each anchor in place is not drawn separately, but it is part of the net force. Whenever a positive and a negative charge get closer than the softening length (with the force between charges on), the run stops with a message, since point charges feel an unbounded force there. Reset starts it again. In the charges-only presets, a charge that is far from the centre, moving outward, and has more energy than the pull of the others can take back is marked as escaped: it fades, a note gives the speed it will coast at, the camera keeps zooming out until then, and the run stops once at most one charge is left that can still interact. This does not apply with an outside field, where "escaping" has no fixed meaning.
 
-- **At rest**: released with no velocity. By symmetry each charge stays on its own axis, so the motion is a flat in-and-out oscillation through the origin.
-- **Swirl**: initial velocities with Z components, giving 3D motion.
-- **Random nudge**: small random velocities, different on every reset.
+- **Like charges repel**: two positive charges released at rest. They push each other apart and keep gaining speed, which levels off as they go to infinity.
+- **Opposite charges attract**: a positive and a negative charge released at rest. They fall together, and the simulation stops with a message when they meet.
 - **Orbiting pair**: one positive and one negative charge circling each other.
-- **Spinning square**: alternating charges rotating as a square. One corner is slightly offset, so it breaks up after a while.
+- **Oscillating 3 charges** (the default): two positive charges and one negative, released at rest. The negative swings in towards the pair while the pair spreads apart, then they swap back, and no two charges get close.
+- **Oscillating 4 charges**: released with no velocity, the positive charges half as far out as the negative ones. By symmetry each charge stays on its own axis, and the two pairs take turns swinging in towards the centre.
+- **Spinning square (balanced)**: alternating charges rotating as a perfectly symmetric square. By symmetry it keeps its shape.
+- **Spinning square (nudged)**: the same square with one corner offset by 0.01. The balance is unstable, so the offset grows and after about 15 time units the square breaks up and one charge is flung out. Balanced does not mean stable.
 - **Tetrahedron**: released at rest from the corners of a regular tetrahedron.
 - **Colliding pairs**: two orbiting pairs fired at each other. At the default settings, two of the charges swap into a new pair and the other two fly off alone.
-- **Cube**: eight alternating charges. It pulses symmetrically, then flies apart once rounding errors break the symmetry.
-- **Octahedron**: positives on X, negatives on Y, and one of each on Z.
 
 Electric field demos. The charges do not act on each other unless you switch the electric force between charges on (Dipole starts with it on).
 
-1. **Parabola**: one charge swinging back and forth along a parabola, low at both ends and high in the middle. Its field is not uniform: it pulls back towards a centre, twice as fast in Y as in X, so it has no strength or axis controls. Its field lines curve in towards that centre. Electric field lines are green, like the electric force arrows.
+1. **Parabola**: one charge swinging back and forth along a parabola, low at both ends and high in the middle. Its field is not uniform: it pulls back towards a centre, twice as fast in Y as in X, so it has no strength or axis controls. Its field lines curve in towards that centre. Electric field lines are green, like the electric field force arrows.
 2. **Parabola with anchors**: the same swing, with a charge circling under each end. Each of those is held by its own spring-like trap and is shielded from the parabola's field. The electric force between charges starts on. The base charges are only 0.01 in size, so the swinging charge drifts slowly from the exact parabola; switch it off to see the exact one.
 3. **Opposite signs**: the field bends the positive and negative charges opposite ways.
 4. **Launch angles**: three charges with the same speed at 30°, 45° and 60°.
@@ -53,6 +53,6 @@ Magnetic field demos, each showing one idea. The charges do not act on each othe
 4. **Helix**: the motion along the field carries on, while the motion across it circles.
 5. **Trap**: two positive charges that would fly apart are held together by the field, tracing a scalloped ring. The electric force starts on.
 
-Tetrahedron, Cube and Octahedron also draw a wireframe of their starting shape.
+Tetrahedron also draws a wireframe of its starting shape.
 
-Constants are in `src/presetBase.ts`. Electric presets are in `src/presets.ts`, magnetic ones in `src/magneticPresets.ts`, electric field ones in `src/electricPresets.ts`.
+Constants are in `src/presets/presetBase.ts`. Charges-only presets are in `src/presets/index.ts`, magnetic ones in `src/presets/magneticPresets.ts`, electric field ones in `src/presets/electricPresets.ts`.

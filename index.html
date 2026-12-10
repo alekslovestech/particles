@@ -7,6 +7,7 @@
   </head>
   <body>
     <div id="view"></div>
+    <div id="notice" role="status" hidden></div>
 
     <aside id="panel">
       <h1>Charged particles</h1>
@@ -17,18 +18,24 @@
       </div>
 
       <label>
+        Category
+        <select id="category"></select>
+      </label>
+
+      <label>
         Preset
+        <!-- Each group is one category: the page lists a group's options when its category is chosen. -->
         <select id="preset">
           <optgroup label="Charges only">
-            <option value="rest">At rest</option>
-            <option value="swirl">Swirl</option>
-            <option value="nudge">Random nudge</option>
+            <option value="repel">Like charges repel</option>
+            <option value="attract">Opposite charges attract</option>
             <option value="orbit">Orbiting pair</option>
-            <option value="square">Spinning square</option>
+            <option value="oscillating3" selected>Oscillating 3 charges</option>
+            <option value="oscillating4">Oscillating 4 charges</option>
+            <option value="square">Spinning square (balanced)</option>
+            <option value="squareNudged">Spinning square (nudged)</option>
             <option value="tetrahedron">Tetrahedron</option>
             <option value="collision">Colliding pairs</option>
-            <option value="cube">Cube</option>
-            <option value="octahedron">Octahedron</option>
           </optgroup>
           <optgroup label="Electric field">
             <option value="parabola">1. Parabola</option>
@@ -96,9 +103,10 @@
 
           <label class="check"><input id="field-lines" type="checkbox" checked /> Field lines</label>
         </div>
-        <label class="check"><input id="arrows" type="checkbox" /> Arrows</label>
-        <ul id="arrow-legend"></ul>
       </div>
+      <label class="check"><input id="arrows" type="checkbox" /> Arrows</label>
+      <label id="net-row" class="check"><input id="net" type="checkbox" /> Net force arrow</label>
+      <ul id="arrow-legend"></ul>
 
       <label class="check"><input id="trails" type="checkbox" checked /> Trails</label>
       <label class="check"><input id="sound" type="checkbox" autocomplete="off" /> Sound on high acceleration</label>
@@ -110,6 +118,11 @@
         <input id="slow-motion" type="checkbox" checked /> Slow motion when close
       </label>
 
+      <p>Drag to orbit, scroll to zoom. Changing k, ε, the electric field, the magnetic field direction, the charge sign or either force restarts the run.</p>
+    </aside>
+
+    <aside id="readout">
+      <h2>Simulation</h2>
       <dl>
         <dt>Time</dt>
         <dd id="time"></dd>
@@ -121,11 +134,7 @@
         <dd id="potential"></dd>
         <dt>Total energy</dt>
         <dd id="total"></dd>
-        <dt>Drift</dt>
-        <dd id="drift"></dd>
       </dl>
-
-      <p>Drag to orbit, scroll to zoom. Changing k, ε, the electric field, the magnetic field direction, the charge sign or either force restarts the run.</p>
     </aside>
 
     <script type="module" src="/src/main.ts"></script>

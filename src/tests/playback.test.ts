@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import type { Particle } from './physics';
-import { advance, SLOW_MOTION, slowMotionRate } from './playback';
+import type { Particle } from '../physics';
+import { advance, SLOW_MOTION, slowMotionRate } from '../playback';
 
 const params = { k: 1, softening: 0.15 };
 
@@ -14,9 +14,18 @@ function pair(separation: number): Particle[] {
 
 function stepsIn(particles: Particle[], seconds: number, slowMotion: boolean): number {
   let steps = 0;
-  advance(particles, seconds, params, { dt: 0.001, speed: 1, slowMotion }, () => steps++);
+  advance(particles, seconds, params, { dt: 0.001, speed: 1, slowMotion }, () => { steps++; });
   return steps;
 }
+
+describe('advance', () => {
+  it('stops when the step callback asks, dropping the rest of the budget', () => {
+    let steps = 0;
+    const left = advance(pair(5), 1, params, { dt: 0.001, speed: 1, slowMotion: false }, () => ++steps === 10);
+    expect(steps).toBe(10);
+    expect(left).toBe(0);
+  });
+});
 
 describe('slow motion', () => {
   it('depends on the closest pair and stays within its limits', () => {
@@ -39,7 +48,7 @@ describe('slow motion', () => {
       while (steps < 500) {
         // A budget this small allows at most one step per call.
         advance(particles, 0.001 / (slowMotion ? slowMotionRate(particles) : 1) + 1e-12, params,
-          { dt: 0.001, speed: 1, slowMotion }, () => steps++);
+          { dt: 0.001, speed: 1, slowMotion }, () => { steps++; });
       }
       return particles;
     };

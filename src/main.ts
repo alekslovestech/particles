@@ -1,8 +1,8 @@
 import { Vector3 } from 'three';
 import './style.css';
-import { PARABOLA_TRAP } from './electricPresets';
+import { PARABOLA_TRAP } from './presets/electricPresets';
 import { ARROWS, type ArrowName } from './arrows';
-import { kineticEnergy, potentialEnergy, totalEnergy, type Particle, type Trap } from './physics';
+import { escapeSpeed, hasEscaped, kineticEnergy, oppositeChargesMeet, potentialEnergy, type Particle, type Trap } from './physics';
 import { advance, slowMotionRate } from './playback';
 import { CONFIG, outline, PRESET_ELECTRIC_FIELDS, PRESET_FIELDS, PRESETS, type PresetName } from './presets';
 import { SceneView } from './scene';
@@ -16,7 +16,9 @@ const view = new SceneView(element('view'));
 const sound = new Sound();
 const soundBox = element<HTMLInputElement>('sound');
 const playButton = element<HTMLButtonElement>('play');
+const notice = element('notice');
 const presetSelect = element<HTMLSelectElement>('preset');
+const categorySelect = element<HTMLSelectElement>('category');
 const trailsBox = element<HTMLInputElement>('trails');
 const slowMotionBox = element<HTMLInputElement>('slow-motion');
 const fieldSlider = element<HTMLInputElement>('field');
@@ -26,9 +28,28 @@ const eFieldSlider = element<HTMLInputElement>('e-field');
 const eFieldAxisSelect = element<HTMLSelectElement>('e-field-axis');
 const eFieldLinesBox = element<HTMLInputElement>('e-field-lines');
 const arrowsBox = element<HTMLInputElement>('arrows');
+const netBox = element<HTMLInputElement>('net');
 const negativeBox = element<HTMLInputElement>('negative');
 const electricBox = element<HTMLInputElement>('electric');
 const magneticBox = element<HTMLInputElement>('magnetic');
+
+/** The categories and their presets, taken from the groups in the page. */
+const menu = new Map<string, HTMLOptionElement[]>();
+for (const group of presetSelect.querySelectorAll('optgroup')) {
+  menu.set(group.label, [...group.querySelectorAll('option')]);
+  categorySelect.add(new Option(group.label));
+}
+
+/**
+ * List the presets of the chosen category. The page opens on the one marked selected
+ * in the HTML; choosing a category afterwards starts at its first preset.
+ */
+function showCategory(opening = false): void {
+  const options = menu.get(categorySelect.value)!;
+  presetSelect.replaceChildren(...options);
+  presetSelect.selectedIndex = opening ? Math.max(0, options.findIndex((o) => o.defaultSelected)) : 0;
+}
+showCategory(true);
 
 /** One legend entry per kind of arrow. */
 const legend = {} as Record<ArrowName, HTMLLIElement>;
@@ -47,8 +68,12 @@ let speed = CONFIG.speed;
 /** The k slider's value. params.k is 0 instead while the electric force is off. */
 let coulombK = CONFIG.k;
 let running = true;
+/** Stopped by a collision or by everything escaping, until Reset. */
+let stopped = false;
+/** Which charges have escaped, and the speed that each coasts at. Once escaped, always escaped. */
+let escaped: boolean[] = [];
+let escapeSpeeds: number[] = [];
 let particles: Particle[] = [];
-let initialEnergy = 0;
 let time = 0;
 /** Real seconds not yet used up by physics steps. */
 let pending = 0;
@@ -65,14 +90,98 @@ function applyElectric(): void {
   const electric = !isDemo(preset) || electricBox.checked;
   params.k = electric ? coulombK : 0;
   element('coulomb-controls').hidden = !electric;
-  legend.electric.hidden = !electric && !PRESET_ELECTRIC_FIELDS[preset];
+  updateLegend();
   // Charges that do not interact have no close encounters to slow down for.
   element('slow-motion-row').hidden = !electric;
+}
+
+/** Plain presets show only the velocity. Field demos also show the forces, and the net force if asked. */
+function arrowKinds(preset: PresetName): ArrowName[] {
+  if (!isDemo(preset)) return ['velocity'];
+  const kinds: ArrowName[] = ['velocity', 'magnetic', 'field', 'charges'];
+  if (netBox.checked) kinds.push('net');
+  return kinds;
+}
+
+/** Tell the scene and the legend which arrows to show. */
+function showArrowKinds(): void {
+  view.setArrowKinds(arrowKinds(presetSelect.value as PresetName));
+  updateLegend();
+}
+
+/** List only the arrows that can appear now. */
+function updateLegend(): void {
+  const preset = presetSelect.value as PresetName;
+  const kinds = arrowKinds(preset);
+  for (const name of Object.keys(legend) as ArrowName[]) legend[name].hidden = !kinds.includes(name);
+  if (!magneticBox.checked) legend.magnetic.hidden = true;
+  if (params.k === 0) legend.charges.hidden = true;
+  if (!PRESET_ELECTRIC_FIELDS[preset]) legend.field.hidden = true;
 }
 
 /** Slow motion applies only while the charges act on each other. */
 function slowMotion(): boolean {
   return slowMotionBox.checked && params.k !== 0;
+}
+
+function showNotice(text: string, kind: 'warning' | 'info'): void {
+  notice.textContent = text;
+  notice.className = kind;
+  notice.hidden = false;
+}
+
+/** End the run until Reset. */
+function stop(text: string, kind: 'warning' | 'info'): void {
+  running = false;
+  stopped = true;
+  playButton.textContent = 'Play';
+  playButton.disabled = true;
+  showNotice(text, kind);
+}
+
+/** Point charges feel an unbounded force when opposite charges meet, so the run ends there. */
+function stopForCollision(): void {
+  stop(
+    'A positive and a negative charge have met. For point charges the force between them has no limit here, ' +
+      'so the simulation stops. Press Reset to run it again.',
+    'warning',
+  );
+}
+
+/** Escape means leaving the pull of the others, so it needs the charges to act on each other and no outside field. */
+function escapeApplies(): boolean {
+  return (
+    particles.length > 1 &&
+    params.k !== 0 &&
+    !params.trap &&
+    params.electricField.lengthSq() === 0 &&
+    params.magneticField.lengthSq() === 0
+  );
+}
+
+/** Mark the charges that will never return, say so, and stop when nothing is left to interact. */
+function checkEscapes(): void {
+  const before = escaped.filter(Boolean).length;
+  particles.forEach((_, i) => {
+    if (escaped[i] || !hasEscaped(particles, i, params)) return;
+    escaped[i] = true;
+    escapeSpeeds[i] = escapeSpeed(particles, i, params);
+  });
+  const count = escaped.filter(Boolean).length;
+  if (count === before) return;
+
+  view.setEscaped(escaped);
+  const speeds = escapeSpeeds.filter((_, i) => escaped[i]).map((v) => v.toFixed(2));
+  const who = count === 1 ? 'A charge has' : `${count} charges have`;
+  let text =
+    `${who} escaped. ${count === 1 ? 'It has' : 'They have'} more energy than the pull of the others can take back, ` +
+    `so ${count === 1 ? 'it' : 'they'} will never return, coasting at about ${speeds.join(' and ')}.`;
+  if (particles.length - count <= 1) {
+    text += ' Nothing is left to interact with, so the simulation stops. Press Reset to run it again.';
+    stop(text, 'info');
+  } else {
+    showNotice(text, 'info');
+  }
 }
 
 function reset(): void {
@@ -83,10 +192,20 @@ function reset(): void {
   const signOption = isDemo(preset) && particles.length === 1 && !params.trap;
   element('negative-row').hidden = !signOption;
   if (signOption && negativeBox.checked) particles[0].charge = -1;
-  initialEnergy = totalEnergy(particles, params);
+  // A restart resumes a run that was stopped, but keeps a pause that the user chose.
+  if (stopped) {
+    running = true;
+    stopped = false;
+    playButton.textContent = 'Pause';
+    playButton.disabled = false;
+  }
+  notice.hidden = true;
+  escaped = particles.map(() => false);
+  escapeSpeeds = particles.map(() => 0);
   time = 0;
   pending = 0;
   view.setParticles(particles);
+  view.resetZoom();
   view.setOutline(outline(preset, particles));
   view.update(particles, params);
   updateReadout();
@@ -102,7 +221,6 @@ function updateReadout(): void {
   element('kinetic').textContent = kinetic.toFixed(4);
   element('potential').textContent = potential.toFixed(4);
   element('total').textContent = total.toFixed(4);
-  element('drift').textContent = (total - initialEnergy).toExponential(1);
 }
 
 /** Read the electric field controls. */
@@ -121,7 +239,7 @@ function applyField(): void {
   const on = magneticBox.checked;
   params.magneticField.set(0, 0, 0)[axis] = on ? Number(fieldSlider.value) : 0;
   element('field-controls').hidden = !on;
-  legend.magnetic.hidden = !on;
+  updateLegend();
   view.setField(params.magneticField);
   view.update(particles, params); // redraw the arrows, also while paused
 }
@@ -148,8 +266,10 @@ function choosePreset(): void {
   fieldSlider.value = String(field?.strength ?? 0);
   fieldAxisSelect.value = field?.axis ?? 'z';
   applyField();
-  // Field demos start with the force arrows on.
-  arrowsBox.checked = isDemo(preset);
+  arrowsBox.checked = true;
+  netBox.checked = false;
+  element('net-row').hidden = !isDemo(preset);
+  showArrowKinds();
   view.setArrowsVisible(arrowsBox.checked);
   reset();
 }
@@ -184,12 +304,24 @@ soundBox.addEventListener('change', () => {
   if (soundBox.checked) sound.start();
 });
 
+// H hides the panels, for a clean recording.
+window.addEventListener('keydown', (event) => {
+  const typing = event.target instanceof HTMLElement && event.target.matches('input[type="text"], select');
+  if (event.key.toLowerCase() === 'h' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    document.body.classList.toggle('clean');
+  }
+});
+
 playButton.addEventListener('click', () => {
   running = !running;
   playButton.textContent = running ? 'Pause' : 'Play';
 });
 element('reset').addEventListener('click', reset);
 presetSelect.addEventListener('change', choosePreset);
+categorySelect.addEventListener('change', () => {
+  showCategory();
+  choosePreset();
+});
 fieldSlider.addEventListener('input', applyField);
 fieldAxisSelect.addEventListener('change', () => {
   applyField();
@@ -211,6 +343,10 @@ electricBox.addEventListener('change', () => {
   applyElectric();
   reset();
 });
+netBox.addEventListener('change', () => {
+  showArrowKinds();
+  view.update(particles, params);
+});
 arrowsBox.addEventListener('change', () => {
   view.setArrowsVisible(arrowsBox.checked);
   view.update(particles, params);
@@ -226,10 +362,19 @@ function frame(now: number): void {
 
   if (running) {
     const options = { dt: CONFIG.dt, speed, slowMotion: slowMotion() };
+    let collided = false;
     pending = advance(particles, pending + elapsed, params, options, () => {
       time += CONFIG.dt;
       view.record(particles);
+      // Only while the charges act on each other. The softening length is the size of a charge.
+      collided = params.k !== 0 && oppositeChargesMeet(particles, params.softening);
+      return collided;
     });
+    if (collided) stopForCollision();
+    else if (escapeApplies()) {
+      checkEscapes();
+      view.zoomToFit(particles, escaped);
+    }
     view.update(particles, params);
     updateReadout();
   }

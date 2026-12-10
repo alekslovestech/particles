@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ARROWS, type ArrowName } from './arrows';
-import { computeAccelerations, type Particle, type PhysicsParams } from './physics';
+import { accelerationParts, type Particle, type PhysicsParams } from './physics';
 
 const BACKGROUND = new THREE.Color(0x0b0e14);
 const POSITIVE = new THREE.Color(0xff5a4f);
 const NEGATIVE = new THREE.Color(0x4f9dff);
+const HOME_POSITION = new THREE.Vector3(4.5, 3.2, 7.8);
+/** How far the camera starts from what it looks at. */
+const HOME_DISTANCE = HOME_POSITION.length();
 const TRAIL_POINTS = 600;
 /** Distance between trail points, so trails look the same at any playback rate. */
 const TRAIL_SPACING = 0.02;
@@ -16,6 +19,7 @@ interface Body {
   /** Trail positions, newest first. */
   history: Float32Array;
   arrows: Record<ArrowName, THREE.ArrowHelper>;
+  material: THREE.MeshStandardMaterial;
 }
 
 export class SceneView {
@@ -36,20 +40,22 @@ export class SceneView {
   private fieldVisible = true;
   private field = new THREE.Vector3();
   private arrowsVisible = false;
+  private zoomedOut = false;
+  private arrowKinds: readonly ArrowName[] = [];
   private electricLines = new THREE.LineSegments(
     fieldGeometry(),
-    new THREE.LineBasicMaterial({ color: ARROWS.electric.color, transparent: true, depthWrite: false }),
+    new THREE.LineBasicMaterial({ color: ARROWS.field.color, transparent: true, depthWrite: false }),
   );
   private electricLinesVisible = true;
   private electricField = new THREE.Vector3();
   private trapped = false;
 
-  constructor(container: HTMLElement) {
+  constructor(private container: HTMLElement) {
     this.scene.background = BACKGROUND;
     this.renderer.setPixelRatio(window.devicePixelRatio);
     container.appendChild(this.renderer.domElement);
 
-    this.camera.position.set(4.5, 3.2, 7.8);
+    this.camera.position.copy(HOME_POSITION);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
 
@@ -72,7 +78,8 @@ export class SceneView {
     sun.position.set(4, 6, 8);
     this.scene.add(sun);
 
-    window.addEventListener('resize', () => this.resize());
+    // Follow the container, not the window, so that CSS can place the view (see portrait mode).
+    new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
   }
 
@@ -127,6 +134,11 @@ export class SceneView {
     this.arrowsVisible = visible;
   }
 
+  /** Which of the arrows are drawn, when arrows are on. */
+  setArrowKinds(kinds: readonly ArrowName[]): void {
+    this.arrowKinds = kinds;
+  }
+
   /** Replace all bodies, clearing their trails. */
   setParticles(particles: Particle[]): void {
     for (const { mesh, trail, arrows } of this.bodies) this.scene.remove(mesh, trail, ...Object.values(arrows));
@@ -134,10 +146,8 @@ export class SceneView {
     this.bodies = particles.map((p) => {
       const color = p.charge > 0 ? POSITIVE : NEGATIVE;
 
-      const mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.14, 32, 16),
-        new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35 }),
-      );
+      const material = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35 });
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.14, 32, 16), material);
       mesh.position.copy(p.position);
       const sign = textSprite(p.charge > 0 ? '+' : '−', '#ffffff');
       sign.position.y = 0.3;
@@ -160,15 +170,49 @@ export class SceneView {
       trail.frustumCulled = false;
       trail.visible = this.trailsVisible;
 
-      const arrows = {
-        velocity: arrowHelper('velocity'),
-        magnetic: arrowHelper('magnetic'),
-        electric: arrowHelper('electric'),
-      };
+      const arrows = Object.fromEntries(
+        (Object.keys(ARROWS) as ArrowName[]).map((name) => [name, arrowHelper(name)]),
+      ) as Record<ArrowName, THREE.ArrowHelper>;
 
       this.scene.add(mesh, trail, ...Object.values(arrows));
-      return { mesh, trail, history, arrows };
+      return { mesh, trail, history, arrows, material };
     });
+  }
+
+  /** Fade the charges that have escaped, to show that they are left behind. */
+  setEscaped(escaped: readonly boolean[]): void {
+    this.bodies.forEach(({ material }, i) => {
+      material.transparent = !!escaped[i];
+      material.opacity = escaped[i] ? 0.35 : 1;
+      material.needsUpdate = true;
+    });
+  }
+
+  /**
+   * Move the camera back, never in, so that the charges stay in view. Charges that
+   * are ignored do not count, so the camera stops following those that escaped.
+   */
+  zoomToFit(particles: Particle[], ignore: readonly boolean[]): void {
+    let radius = 0;
+    particles.forEach((p, i) => {
+      if (!ignore[i]) radius = Math.max(radius, p.position.distanceTo(this.controls.target));
+    });
+    const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * Math.min(1, this.camera.aspect);
+    const wanted = (radius * 1.15) / half;
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    const distance = offset.length();
+    if (wanted <= distance) return;
+    offset.multiplyScalar((distance + (wanted - distance) * 0.05) / distance);
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.zoomedOut = true;
+  }
+
+  /** Undo the zoom of zoomToFit, keeping the direction that the user is looking from. */
+  resetZoom(): void {
+    if (!this.zoomedOut) return;
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    this.camera.position.copy(this.controls.target).add(offset.setLength(HOME_DISTANCE));
+    this.zoomedOut = false;
   }
 
   /** Extend the trails. Call after every physics step so that tight turns stay smooth. */
@@ -185,14 +229,20 @@ export class SceneView {
 
   /** Move the spheres to the particles' positions and redraw the trails. */
   update(particles: Particle[], params: PhysicsParams): void {
-    // All zero while the electric force is off (k = 0), which hides its arrows.
-    const accelerations = computeAccelerations(particles, params);
+    // The charges' part is all zero while their force is off (k = 0).
+    const parts = accelerationParts(particles, params);
     this.bodies.forEach(({ mesh, trail, arrows }, i) => {
       const p = particles[i];
       mesh.position.copy(p.position);
-      this.showArrow(arrows.velocity, p.position, p.velocity);
-      this.showArrow(arrows.magnetic, p.position, new THREE.Vector3().crossVectors(p.velocity, this.field).multiplyScalar(p.charge));
-      this.showArrow(arrows.electric, p.position, accelerations[i].multiplyScalar(p.mass));
+      const magnetic = new THREE.Vector3().crossVectors(p.velocity, this.field).multiplyScalar(p.charge);
+      const field = parts.field[i].multiplyScalar(p.mass);
+      const charges = parts.charges[i].multiplyScalar(p.mass);
+      const net = magnetic.clone().add(field).add(charges).addScaledVector(parts.spring[i], p.mass);
+      this.showArrow('velocity', arrows.velocity, p.position, p.velocity);
+      this.showArrow('magnetic', arrows.magnetic, p.position, magnetic);
+      this.showArrow('field', arrows.field, p.position, field);
+      this.showArrow('charges', arrows.charges, p.position, charges);
+      this.showArrow('net', arrows.net, p.position, net);
       trail.geometry.attributes.position.needsUpdate = true;
     });
   }
@@ -208,9 +258,9 @@ export class SceneView {
   }
 
   /** Draw a vector starting at a particle; hidden when switched off or negligible. */
-  private showArrow(arrow: THREE.ArrowHelper, from: THREE.Vector3, vector: THREE.Vector3): void {
+  private showArrow(name: ArrowName, arrow: THREE.ArrowHelper, from: THREE.Vector3, vector: THREE.Vector3): void {
     const length = vector.length();
-    arrow.visible = this.arrowsVisible && length > 0.01;
+    arrow.visible = this.arrowsVisible && this.arrowKinds.includes(name) && length > 0.01;
     if (!arrow.visible) return;
     arrow.position.copy(from);
     arrow.setDirection(vector.clone().divideScalar(length));
@@ -218,9 +268,11 @@ export class SceneView {
   }
 
   private resize(): void {
-    this.camera.aspect = window.innerWidth / window.innerHeight;
+    const { clientWidth: width, clientHeight: height } = this.container;
+    if (!width || !height) return;
+    this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setSize(width, height);
   }
 }
 
