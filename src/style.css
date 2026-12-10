@@ -10,6 +10,36 @@ body {
   background: #0b0e14;
 }
 
+#view {
+  position: fixed;
+  inset: 0;
+}
+
+/*
+ * Portrait windows (e.g. recording for Reels): the panels take the top of the
+ * window and the simulation gets the rest, so that they do not cover it.
+ */
+@media (orientation: portrait) {
+  #view {
+    top: 42vh;
+  }
+
+  #panel,
+  #readout {
+    max-height: calc(42vh - 24px);
+  }
+}
+
+/* Press H to hide the panels: the simulation fills the window. */
+body.clean #view {
+  top: 0;
+}
+
+body.clean #panel,
+body.clean #readout {
+  display: none;
+}
+
 #panel,
 #readout {
   position: fixed;

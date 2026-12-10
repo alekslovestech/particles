@@ -304,6 +304,14 @@ soundBox.addEventListener('change', () => {
   if (soundBox.checked) sound.start();
 });
 
+// H hides the panels, for a clean recording.
+window.addEventListener('keydown', (event) => {
+  const typing = event.target instanceof HTMLElement && event.target.matches('input[type="text"], select');
+  if (event.key.toLowerCase() === 'h' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    document.body.classList.toggle('clean');
+  }
+});
+
 playButton.addEventListener('click', () => {
   running = !running;
   playButton.textContent = running ? 'Pause' : 'Play';

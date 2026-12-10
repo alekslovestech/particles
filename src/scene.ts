@@ -50,7 +50,7 @@ export class SceneView {
   private electricField = new THREE.Vector3();
   private trapped = false;
 
-  constructor(container: HTMLElement) {
+  constructor(private container: HTMLElement) {
     this.scene.background = BACKGROUND;
     this.renderer.setPixelRatio(window.devicePixelRatio);
     container.appendChild(this.renderer.domElement);
@@ -78,7 +78,8 @@ export class SceneView {
     sun.position.set(4, 6, 8);
     this.scene.add(sun);
 
-    window.addEventListener('resize', () => this.resize());
+    // Follow the container, not the window, so that CSS can place the view (see portrait mode).
+    new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
   }
 
@@ -267,9 +268,11 @@ export class SceneView {
   }
 
   private resize(): void {
-    this.camera.aspect = window.innerWidth / window.innerHeight;
+    const { clientWidth: width, clientHeight: height } = this.container;
+    if (!width || !height) return;
+    this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setSize(width, height);
   }
 }
 
