@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import './style.css';
 import { PARABOLA_TRAP } from './presets/electricPresets';
 import { ARROWS, type ArrowName } from './arrows';
-import { escapeSpeed, hasEscaped, kineticEnergy, oppositeChargesMeet, potentialEnergy, type Particle, type Trap } from './physics';
+import { hasEscaped, kineticEnergy, oppositeChargesMeet, potentialEnergy, type Particle, type Trap } from './physics';
 import { advance, slowMotionRate } from './playback';
 import { CONFIG, outline, PRESET_ELECTRIC_FIELDS, PRESET_FIELDS, PRESETS, type PresetName } from './presets';
 import { SceneView } from './scene';
@@ -68,11 +68,12 @@ let speed = CONFIG.speed;
 /** The k slider's value. params.k is 0 instead while the electric force is off. */
 let coulombK = CONFIG.k;
 let running = true;
+/** Hidden mode: the controls panel is hidden, for a clean recording. The page layout follows from it. */
+let hiddenMode = false;
 /** Stopped by a collision or by everything escaping, until Reset. */
 let stopped = false;
-/** Which charges have escaped, and the speed that each coasts at. Once escaped, always escaped. */
+/** Which charges have escaped. Once escaped, always escaped. */
 let escaped: boolean[] = [];
-let escapeSpeeds: number[] = [];
 let particles: Particle[] = [];
 let time = 0;
 /** Real seconds not yet used up by physics steps. */
@@ -143,7 +144,7 @@ function stop(text: string, kind: 'warning' | 'info'): void {
 function stopForCollision(): void {
   stop(
     'A positive and a negative charge have met. For point charges the force between them has no limit here, ' +
-      'so the simulation stops. Press Reset to run it again.',
+      'so the simulation stops. Press Reset (R) to run it again.',
     'warning',
   );
 }
@@ -165,19 +166,17 @@ function checkEscapes(): void {
   particles.forEach((_, i) => {
     if (escaped[i] || !hasEscaped(particles, i, params)) return;
     escaped[i] = true;
-    escapeSpeeds[i] = escapeSpeed(particles, i, params);
   });
   const count = escaped.filter(Boolean).length;
   if (count === before) return;
 
   view.setEscaped(escaped);
-  const speeds = escapeSpeeds.filter((_, i) => escaped[i]).map((v) => v.toFixed(2));
   const who = count === 1 ? 'A charge has' : `${count} charges have`;
   let text =
     `${who} escaped. ${count === 1 ? 'It has' : 'They have'} more energy than the pull of the others can take back, ` +
-    `so ${count === 1 ? 'it' : 'they'} will never return, coasting at about ${speeds.join(' and ')}.`;
+    `so ${count === 1 ? 'it' : 'they'} will never return, coasting indefinitely at constant speed.`;
   if (particles.length - count <= 1) {
-    text += ' Nothing is left to interact with, so the simulation stops. Press Reset to run it again.';
+    text += ' Nothing is left to interact with, so the simulation stops. Press Reset (R) to run it again.';
     stop(text, 'info');
   } else {
     showNotice(text, 'info');
@@ -201,7 +200,6 @@ function reset(): void {
   }
   notice.hidden = true;
   escaped = particles.map(() => false);
-  escapeSpeeds = particles.map(() => 0);
   time = 0;
   pending = 0;
   view.setParticles(particles);
@@ -247,6 +245,7 @@ function applyField(): void {
 /** Set the field controls to what the selected preset starts with, then restart. */
 function choosePreset(): void {
   const preset = presetSelect.value as PresetName;
+  element('preset-name').textContent = presetSelect.selectedOptions[0].textContent;
   const field = PRESET_FIELDS[preset];
   // Show only the controls that do something for this preset.
   const eField = PRESET_ELECTRIC_FIELDS[preset];
@@ -304,11 +303,36 @@ soundBox.addEventListener('change', () => {
   if (soundBox.checked) sound.start();
 });
 
-// H hides the panels, for a clean recording.
+/** Move to the previous (-1) or next (+1) preset of the current category. Does nothing at either end. */
+function stepPreset(direction: -1 | 1): void {
+  const index = presetSelect.selectedIndex + direction;
+  if (index < 0 || index >= presetSelect.options.length) return;
+  presetSelect.selectedIndex = index;
+  choosePreset();
+}
+
+// H hides the controls (but not the readout), for a clean recording.
+// R restarts the run. PgUp / PgDn step to the previous / next preset.
 window.addEventListener('keydown', (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
   const typing = event.target instanceof HTMLElement && event.target.matches('input[type="text"], select');
-  if (event.key.toLowerCase() === 'h' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
-    document.body.classList.toggle('clean');
+  const key = event.key.toLowerCase();
+  switch (key) {
+    case 'h':
+      if (typing) return;
+      hiddenMode = !hiddenMode;
+      document.body.classList.toggle('clean', hiddenMode);
+      break;
+    case 'r':
+      if (typing) return;
+      reset();
+      break;
+    case 'pageup':
+    case 'pagedown':
+      // A focused dropdown would otherwise jump by its own amount.
+      event.preventDefault();
+      stepPreset(key === 'pagedown' ? 1 : -1);
+      break;
   }
 });
 
@@ -339,9 +363,11 @@ magneticBox.addEventListener('change', () => {
   applyField();
   reset();
 });
+// Switching the force mid-flight keeps the charges where they are; only the forces change from here on.
 electricBox.addEventListener('change', () => {
   applyElectric();
-  reset();
+  view.update(particles, params); // redraw the arrows, also while paused
+  updateReadout();
 });
 netBox.addEventListener('change', () => {
   showArrowKinds();

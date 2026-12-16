@@ -11,7 +11,7 @@ yarn build
 
 ## Model
 
-- Softened Coulomb force: `F = k q1 q2 r / (|r|² + ε²)^(3/2)`. Like charges repel, opposite charges attract. ε keeps the force finite when charges meet, so they pass through each other.
+- Softened Coulomb force: `F = k q1 q2 r / (|r|² + ε²)^(3/2)`. Same-sign charges repel, opposite charges attract. ε keeps the force finite when charges meet, so they pass through each other.
 - Velocity Verlet integration with a fixed timestep.
 - Optional uniform external electric field, along X, Y or Z.
 - The Parabola preset instead uses a field that grows with distance from a centre.
@@ -27,15 +27,14 @@ Off by default. A tone is heard only while the net acceleration of some charge i
 
 Two dropdowns: a category (charges only, electric field or magnetic field) and the presets in it. Field controls appear only for the field categories. Arrows show each charge's velocity; in the field categories they also show the magnetic force, the force from the electric field and the force from the other charges as separate arrows, and a net force arrow on request. The spring that holds each anchor in place is not drawn separately, but it is part of the net force. Whenever a positive and a negative charge get closer than the softening length (with the force between charges on), the run stops with a message, since point charges feel an unbounded force there. Reset starts it again. In the charges-only presets, a charge that is far from the centre, moving outward, and has more energy than the pull of the others can take back is marked as escaped: it fades, a note gives the speed it will coast at, the camera keeps zooming out until then, and the run stops once at most one charge is left that can still interact. This does not apply with an outside field, where "escaping" has no fixed meaning.
 
-- **Like charges repel**: two positive charges released at rest. They push each other apart and keep gaining speed, which levels off as they go to infinity.
-- **Opposite charges attract**: a positive and a negative charge released at rest. They fall together, and the simulation stops with a message when they meet.
+- **Same-sign charges repel**: two positive charges released at rest. They push each other apart and keep gaining speed, which levels off as they go to infinity.
+- **Opposites attract**: a positive and a negative charge released at rest. They fall together, and the simulation stops with a message when they meet.
 - **Orbiting pair**: one positive and one negative charge circling each other.
 - **Oscillating 3 charges** (the default): two positive charges and one negative, released at rest. The negative swings in towards the pair while the pair spreads apart, then they swap back, and no two charges get close.
 - **Oscillating 4 charges**: released with no velocity, the positive charges half as far out as the negative ones. By symmetry each charge stays on its own axis, and the two pairs take turns swinging in towards the centre.
 - **Spinning square (balanced)**: alternating charges rotating as a perfectly symmetric square. By symmetry it keeps its shape.
 - **Spinning square (nudged)**: the same square with one corner offset by 0.01. The balance is unstable, so the offset grows and after about 15 time units the square breaks up and one charge is flung out. Balanced does not mean stable.
 - **Tetrahedron**: released at rest from the corners of a regular tetrahedron.
-- **Colliding pairs**: two orbiting pairs fired at each other. At the default settings, two of the charges swap into a new pair and the other two fly off alone.
 
 Electric field demos. The charges do not act on each other unless you switch the electric force between charges on (Dipole starts with it on).
 
@@ -43,7 +42,7 @@ Electric field demos. The charges do not act on each other unless you switch the
 2. **Parabola with anchors**: the same swing, with a charge circling under each end. Each of those is held by its own spring-like trap and is shielded from the parabola's field. The electric force between charges starts on. The base charges are only 0.01 in size, so the swinging charge drifts slowly from the exact parabola; switch it off to see the exact one.
 3. **Opposite signs**: the field bends the positive and negative charges opposite ways.
 4. **Launch angles**: three charges with the same speed at 30°, 45° and 60°.
-5. **Dipole**: a bound positive and negative pair that the field twists back and forth.
+5. **Dipole**: a bound positive and negative pair circling in a weak field, which stretches and tilts the orbit. The field is just under what it takes to pull the pair apart: raise it a little and the pair breaks up after a delay that is hard to predict.
 
 Magnetic field demos, each showing one idea. The charges do not act on each other unless you switch the electric force on, which every demo with more than one charge allows. The magnetic force can be switched off too. Each force's arrows and legend entry appear only while it is on.
 

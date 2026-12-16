@@ -15,7 +15,6 @@ export type PresetName =
   | 'square'
   | 'squareNudged'
   | 'tetrahedron'
-  | 'collision'
   | MagneticPresetName
   | ElectricPresetName;
 
@@ -119,24 +118,6 @@ function tetrahedron(): Particle[] {
   ];
 }
 
-/** Two orbiting pairs fired at each other, slightly off centre and at right angles. */
-function collidingPairs(params: PhysicsParams): Particle[] {
-  const move = (p: Particle, position: Vector3, drift: number): Particle => ({
-    ...p,
-    position,
-    velocity: new Vector3(drift, 0, 0).add(p.velocity),
-  });
-  const left = orbitingPair(1, params).map((p) =>
-    move(p, new Vector3(p.position.x - 3, p.position.y + 0.2, 0), 0.5),
-  );
-  // The second pair orbits in the XZ plane.
-  const right = orbitingPair(1, params).map((p) => {
-    const velocity = new Vector3(p.velocity.x, 0, p.velocity.y);
-    return move({ ...p, velocity }, new Vector3(p.position.x + 3, -0.2, p.position.y), -0.5);
-  });
-  return [...left, ...right];
-}
-
 /** Two charges released at rest, side by side. */
 function releasedPair(second: number): Particle[] {
   const h = CONFIG.distance / 2;
@@ -173,7 +154,6 @@ export const PRESETS: Record<PresetName, (params: PhysicsParams) => Particle[]> 
   square: spinningSquare,
   squareNudged: nudgedSquare,
   tetrahedron,
-  collision: collidingPairs,
   ...MAGNETIC_PRESETS,
   ...ELECTRIC_PRESETS,
 };

@@ -70,7 +70,7 @@ function addCharges(acc: Vector3[], particles: Particle[], { k, softening }: Phy
       const b = particles[j];
       offset.subVectors(a.position, b.position);
       const r2 = offset.lengthSq() + softening * softening;
-      // Positive for like charges (repel), negative for opposite charges (attract).
+      // Positive for same-sign charges (repel), negative for opposite charges (attract).
       const s = (k * a.charge * b.charge) / (r2 * Math.sqrt(r2));
 
       acc[i].addScaledVector(offset, s / a.mass);
@@ -180,7 +180,7 @@ export function oppositeChargesMeet(particles: Particle[], distance: number): bo
 }
 
 /** Charges further than this from the centre of mass may have escaped. */
-export const ESCAPE_RADIUS = 10;
+export const ESCAPE_RADIUS = 5;
 
 /**
  * Energy of one particle, measured from the centre of mass: its kinetic energy plus

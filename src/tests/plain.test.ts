@@ -28,7 +28,7 @@ describe('forces', () => {
   it.each([
     [1, 1],
     [-1, -1],
-  ])('like charges (%i, %i) repel', (q1, q2) => {
+  ])('same-sign charges (%i, %i) repel', (q1, q2) => {
     const [left, right] = computeAccelerations(pair(q1, q2), params);
     expect(left.x).toBeLessThan(0);
     expect(right.x).toBeGreaterThan(0);

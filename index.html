@@ -8,6 +8,7 @@
   <body>
     <div id="view"></div>
     <div id="notice" role="status" hidden></div>
+    <div id="preset-name"></div>
 
     <aside id="panel">
       <h1>Charged particles</h1>
@@ -27,15 +28,14 @@
         <!-- Each group is one category: the page lists a group's options when its category is chosen. -->
         <select id="preset">
           <optgroup label="Charges only">
-            <option value="repel">Like charges repel</option>
-            <option value="attract">Opposite charges attract</option>
+            <option value="repel">Same-sign charges repel</option>
+            <option value="attract">Opposites attract</option>
             <option value="orbit">Orbiting pair</option>
             <option value="oscillating3" selected>Oscillating 3 charges</option>
             <option value="oscillating4">Oscillating 4 charges</option>
             <option value="square">Spinning square (balanced)</option>
             <option value="squareNudged">Spinning square (nudged)</option>
             <option value="tetrahedron">Tetrahedron</option>
-            <option value="collision">Colliding pairs</option>
           </optgroup>
           <optgroup label="Electric field">
             <option value="parabola">1. Parabola</option>
@@ -75,7 +75,7 @@
         <div id="electric-field-controls" class="group">
           <label id="e-field-strength-row">
             <span>Electric field E <output id="e-field-value"></output></span>
-            <input id="e-field" type="range" min="-3" max="3" step="0.1" />
+            <input id="e-field" type="range" min="-3" max="3" step="0.01" />
           </label>
           <label id="e-field-axis-row">
             Field axis
@@ -118,7 +118,7 @@
         <input id="slow-motion" type="checkbox" checked /> Slow motion when close
       </label>
 
-      <p>Drag to orbit, scroll to zoom. Changing k, ε, the electric field, the magnetic field direction, the charge sign or either force restarts the run.</p>
+      <p>Drag to orbit, scroll to zoom. Changing k, ε, the electric field, the magnetic field direction, the charge sign or the magnetic force restarts the run. The electric force between charges can be switched on and off mid-flight.</p>
     </aside>
 
     <aside id="readout">
