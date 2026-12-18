@@ -4,7 +4,7 @@ import { computeAccelerations, escapeSpeed, hasEscaped, oppositeChargesMeet, typ
 import { ELECTRIC_PRESETS } from '../presets/electricPresets';
 import { MAGNETIC_PRESETS } from '../presets/magneticPresets';
 import { expectConservation, params, run } from './testHelpers';
-import { outline, PRESETS, type PresetName } from '../presets';
+import { hasLaunchControl, outline, PRESET_LAUNCH_VARIANTS, PRESETS, startPreset, type PresetName } from '../presets';
 
 // The long runs take many small steps.
 vi.setConfig({ testTimeout: 60_000 });
@@ -199,5 +199,66 @@ describe('spinning square', () => {
     const particles = PRESETS.squareNudged(params);
     run(particles, 30);
     expect(spread(particles)).toBeGreaterThan(1);
+  });
+});
+
+describe('launch speed of the orbit', () => {
+  const apart = (particles: Particle[]) => particles[0].position.distanceTo(particles[1].position);
+
+  it('has variants only where it is offered, none of them negative', () => {
+    for (const [name, variants] of Object.entries(PRESET_LAUNCH_VARIANTS)) {
+      expect(hasLaunchControl(name as PresetName)).toBe(true);
+      for (const v of variants) expect(v).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('is offered for the orbit only among the plain presets', () => {
+    expect(plain.filter(hasLaunchControl)).toEqual(['orbit']);
+  });
+
+  it('at 1 is the circular orbit, and scales the velocities otherwise', () => {
+    const design = PRESETS.orbit(params);
+    const same = startPreset('orbit', params, 1);
+    const half = startPreset('orbit', params, 0.5);
+    design.forEach((p, i) => {
+      expect(same[i].velocity.distanceTo(p.velocity)).toBe(0);
+      expect(half[i].velocity.length()).toBeCloseTo(p.velocity.length() / 2, 12);
+    });
+  });
+
+  it('leaves presets without the control alone', () => {
+    const design = PRESETS.repel(params);
+    expect(startPreset('repel', params, 0.5).map((p) => p.velocity.length())).toEqual(design.map((p) => p.velocity.length()));
+  });
+
+  it('gives a wider or narrower ellipse when it is faster or slower', () => {
+    const gap = (launch: number) => {
+      const particles = startPreset('orbit', params, launch);
+      let min = Infinity;
+      let max = 0;
+      run(particles, 30, () => {
+        min = Math.min(min, apart(particles));
+        max = Math.max(max, apart(particles));
+      });
+      return { min, max };
+    };
+    expect(gap(1).max - gap(1).min).toBeLessThan(0.05);
+    expect(gap(1.2).max).toBeGreaterThan(2.5);
+    expect(gap(0.8).min).toBeLessThan(1.5);
+  });
+
+  it('lets the charges escape when fast enough', () => {
+    const particles = startPreset('orbit', params, 1.5);
+    run(particles, 60, undefined);
+    expect(particles.some((_, i) => hasEscaped(particles, i, params))).toBe(true);
+  });
+
+  it('falls straight in from rest', () => {
+    const particles = startPreset('orbit', params, 0);
+    let met = false;
+    run(particles, 30, () => {
+      met ||= oppositeChargesMeet(particles, params.softening);
+    });
+    expect(met).toBe(true);
   });
 });

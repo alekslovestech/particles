@@ -35,8 +35,22 @@ body.clean #view {
   top: 0;
 }
 
+/* Only Play / Pause stays, as a small button in the corner without the panel around it. */
 body.clean #panel {
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+body.clean #panel > :not(.row),
+body.clean #reset {
   display: none;
+}
+
+body.clean #play {
+  padding: 2px 10px;
+  font-size: 12px;
 }
 
 #panel,
@@ -103,7 +117,10 @@ label.check {
 }
 
 #arrow-legend {
-  margin: -6px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
   padding-left: 22px;
   list-style: none;
 }
@@ -138,16 +155,25 @@ p {
   background: rgb(40 32 12 / 0.92);
 }
 
-/*
- * Without the controls panel there is room on the left, so the notice moves there.
- * It stops short of the readout (220px wide with its padding and border, 12px from the edge)
- * and wraps its text to fit in the space between.
- */
+/* In hidden mode only a short caption is shown, so that a recording is not covered in text. */
+#notice .caption,
+body.clean #notice .full,
+body.clean #notice:not(:has(.caption)) {
+  display: none;
+}
+
+/* At the bottom, above the preset name, clear of the readout even in a narrow window. */
 body.clean #notice {
-  left: 12px;
-  right: 244px;
-  transform: none;
-  width: fit-content;
+  top: auto;
+  bottom: 56px;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+
+body.clean #notice .caption {
+  display: inline;
+  font-size: 18px;
+  font-weight: 600;
 }
 
 /* The name of the preset, along the bottom, in hidden mode only: the dropdown that shows it is hidden then. */
