@@ -2,9 +2,9 @@ import { Vector3 } from 'three';
 import './style.css';
 import { PARABOLA_TRAP } from './presets/electricPresets';
 import { ARROWS, type ArrowName } from './arrows';
-import { escapeSpeed, hasEscaped, kineticEnergy, oppositeChargesMeet, potentialEnergy, type Particle, type Trap } from './physics';
+import { hasEscaped, kineticEnergy, oppositeChargesMeet, potentialEnergy, type Particle, type Trap } from './physics';
 import { advance, slowMotionRate } from './playback';
-import { CONFIG, outline, PRESET_ELECTRIC_FIELDS, PRESET_FIELDS, PRESETS, type PresetName } from './presets';
+import { CONFIG, outline, PRESET_ELECTRIC_FIELDS, PRESET_FIELDS, PRESET_LAUNCH_VARIANTS, PRESET_SPEEDS, hasLaunchControl, startPreset, type PresetName } from './presets';
 import { SceneView } from './scene';
 import { peakAcceleration, Sound, soundLevel } from './sound';
 
@@ -28,7 +28,6 @@ const eFieldSlider = element<HTMLInputElement>('e-field');
 const eFieldAxisSelect = element<HTMLSelectElement>('e-field-axis');
 const eFieldLinesBox = element<HTMLInputElement>('e-field-lines');
 const arrowsBox = element<HTMLInputElement>('arrows');
-const netBox = element<HTMLInputElement>('net');
 const negativeBox = element<HTMLInputElement>('negative');
 const electricBox = element<HTMLInputElement>('electric');
 const magneticBox = element<HTMLInputElement>('magnetic');
@@ -51,28 +50,47 @@ function showCategory(opening = false): void {
 }
 showCategory(true);
 
-/** One legend entry per kind of arrow. */
+/** The kinds of arrow that the user has switched on. Each preset offers some of them. The net force starts off. */
+const chosenArrows = new Set<ArrowName>(['velocity', 'magnetic', 'field', 'charges']);
+
+/** One legend entry per kind of arrow, which is also the checkbox that switches it. */
 const legend = {} as Record<ArrowName, HTMLLIElement>;
+const legendBoxes = {} as Record<ArrowName, HTMLInputElement>;
 for (const name of Object.keys(ARROWS) as ArrowName[]) {
   const symbol = document.createElement('span');
   symbol.textContent = '→';
   symbol.style.color = ARROWS[name].color;
   symbol.ariaHidden = 'true';
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.addEventListener('change', () => {
+    if (box.checked) chosenArrows.add(name);
+    else chosenArrows.delete(name);
+    updateLegend();
+    view.update(particles, params); // redraw the arrows, also while paused
+  });
+  const label = document.createElement('label');
+  label.className = 'check';
+  label.append(box, symbol, ARROWS[name].label);
+  legendBoxes[name] = box;
   legend[name] = document.createElement('li');
-  legend[name].append(symbol, ` ${ARROWS[name].label}`);
+  legend[name].append(label);
   element('arrow-legend').append(legend[name]);
 }
 
 const params = { k: CONFIG.k, softening: CONFIG.softening, magneticField: new Vector3(), electricField: new Vector3(), trap: undefined as Trap | undefined };
 let speed = CONFIG.speed;
+/** How much the starting velocities are scaled, for presets that offer it. 1 is the design. */
+let launch = 1;
 /** The k slider's value. params.k is 0 instead while the electric force is off. */
 let coulombK = CONFIG.k;
 let running = true;
+/** Hidden mode: the controls are hidden except Play / Pause, for a clean recording. The page layout follows from it. */
+let hiddenMode = false;
 /** Stopped by a collision or by everything escaping, until Reset. */
 let stopped = false;
-/** Which charges have escaped, and the speed that each coasts at. Once escaped, always escaped. */
+/** Which charges have escaped. Once escaped, always escaped. */
 let escaped: boolean[] = [];
-let escapeSpeeds: number[] = [];
 let particles: Particle[] = [];
 let time = 0;
 /** Real seconds not yet used up by physics steps. */
@@ -95,28 +113,26 @@ function applyElectric(): void {
   element('slow-motion-row').hidden = !electric;
 }
 
-/** Plain presets show only the velocity. Field demos also show the forces, and the net force if asked. */
-function arrowKinds(preset: PresetName): ArrowName[] {
-  if (!isDemo(preset)) return ['velocity'];
-  const kinds: ArrowName[] = ['velocity', 'magnetic', 'field', 'charges'];
-  if (netBox.checked) kinds.push('net');
-  return kinds;
+/**
+ * The arrows that can appear now: the velocity, every force that is acting, and the net force
+ * where it adds something, which is when more than one force acts or the preset is a field demo.
+ */
+function availableArrows(preset: PresetName): ArrowName[] {
+  const forces: ArrowName[] = [];
+  if (magneticBox.checked) forces.push('magnetic');
+  if (PRESET_ELECTRIC_FIELDS[preset]) forces.push('field');
+  if (params.k !== 0) forces.push('charges');
+  return ['velocity', ...forces, ...(isDemo(preset) || forces.length > 1 ? (['net'] as const) : [])];
 }
 
-/** Tell the scene and the legend which arrows to show. */
-function showArrowKinds(): void {
-  view.setArrowKinds(arrowKinds(presetSelect.value as PresetName));
-  updateLegend();
-}
-
-/** List only the arrows that can appear now. */
+/** List the arrows that can appear now, ticked as the user chose, and tell the scene which to draw. */
 function updateLegend(): void {
-  const preset = presetSelect.value as PresetName;
-  const kinds = arrowKinds(preset);
-  for (const name of Object.keys(legend) as ArrowName[]) legend[name].hidden = !kinds.includes(name);
-  if (!magneticBox.checked) legend.magnetic.hidden = true;
-  if (params.k === 0) legend.charges.hidden = true;
-  if (!PRESET_ELECTRIC_FIELDS[preset]) legend.field.hidden = true;
+  const available = availableArrows(presetSelect.value as PresetName);
+  for (const name of Object.keys(legend) as ArrowName[]) {
+    legend[name].hidden = !available.includes(name);
+    legendBoxes[name].checked = chosenArrows.has(name);
+  }
+  view.setArrowKinds(available.filter((name) => chosenArrows.has(name)));
 }
 
 /** Slow motion applies only while the charges act on each other. */
@@ -124,27 +140,32 @@ function slowMotion(): boolean {
   return slowMotionBox.checked && params.k !== 0;
 }
 
-function showNotice(text: string, kind: 'warning' | 'info'): void {
-  notice.textContent = text;
+/** Show the full text, or in hidden mode only the caption; without one, hidden mode shows nothing. */
+function showNotice(text: string, kind: 'warning' | 'info', caption = ''): void {
+  const parts = [['full', text], ['caption', caption]].filter(([, content]) => content);
+  notice.replaceChildren(
+    ...parts.map(([name, content]) => Object.assign(document.createElement('span'), { className: name, textContent: content })),
+  );
   notice.className = kind;
   notice.hidden = false;
 }
 
 /** End the run until Reset. */
-function stop(text: string, kind: 'warning' | 'info'): void {
+function stop(text: string, kind: 'warning' | 'info', caption: string): void {
   running = false;
   stopped = true;
   playButton.textContent = 'Play';
   playButton.disabled = true;
-  showNotice(text, kind);
+  showNotice(text, kind, caption);
 }
 
 /** Point charges feel an unbounded force when opposite charges meet, so the run ends there. */
 function stopForCollision(): void {
   stop(
     'A positive and a negative charge have met. For point charges the force between them has no limit here, ' +
-      'so the simulation stops. Press Reset to run it again.',
+      'so the simulation stops. Press Reset (R) to run it again.',
     'warning',
+    'Collision!',
   );
 }
 
@@ -165,20 +186,18 @@ function checkEscapes(): void {
   particles.forEach((_, i) => {
     if (escaped[i] || !hasEscaped(particles, i, params)) return;
     escaped[i] = true;
-    escapeSpeeds[i] = escapeSpeed(particles, i, params);
   });
   const count = escaped.filter(Boolean).length;
   if (count === before) return;
 
   view.setEscaped(escaped);
-  const speeds = escapeSpeeds.filter((_, i) => escaped[i]).map((v) => v.toFixed(2));
   const who = count === 1 ? 'A charge has' : `${count} charges have`;
   let text =
     `${who} escaped. ${count === 1 ? 'It has' : 'They have'} more energy than the pull of the others can take back, ` +
-    `so ${count === 1 ? 'it' : 'they'} will never return, coasting at about ${speeds.join(' and ')}.`;
+    `so ${count === 1 ? 'it' : 'they'} will never return, coasting indefinitely at constant speed.`;
   if (particles.length - count <= 1) {
-    text += ' Nothing is left to interact with, so the simulation stops. Press Reset to run it again.';
-    stop(text, 'info');
+    text += ' Nothing is left to interact with, so the simulation stops. Press Reset (R) to run it again.';
+    stop(text, 'info', 'Charges never come back');
   } else {
     showNotice(text, 'info');
   }
@@ -186,7 +205,7 @@ function checkEscapes(): void {
 
 function reset(): void {
   const preset = presetSelect.value as PresetName;
-  particles = PRESETS[preset](params);
+  particles = startPreset(preset, params, launch);
   element('electric-row').hidden = !isDemo(preset) || particles.length < 2;
   // A field demo with only one charge lets the user choose its sign.
   const signOption = isDemo(preset) && particles.length === 1 && !params.trap;
@@ -201,7 +220,6 @@ function reset(): void {
   }
   notice.hidden = true;
   escaped = particles.map(() => false);
-  escapeSpeeds = particles.map(() => 0);
   time = 0;
   pending = 0;
   view.setParticles(particles);
@@ -216,8 +234,14 @@ function updateReadout(): void {
   const potential = potentialEnergy(particles, params);
   const total = kinetic + potential;
   element('time').textContent = time.toFixed(1);
-  const rate = slowMotion() ? slowMotionRate(particles) : 1;
+  // How fast the run is being watched: the chosen speed, times any slow motion.
+  const rate = speed * (slowMotion() ? slowMotionRate(particles) : 1);
   element('rate').textContent = `${rate.toFixed(2)}×`;
+  // Only for presets that have a launch speed.
+  const hasLaunch = hasLaunchControl(presetSelect.value as PresetName);
+  element('launch-label').hidden = !hasLaunch;
+  element('launch-readout').hidden = !hasLaunch;
+  element('launch-readout').textContent = `${launch.toFixed(2)}×`;
   element('kinetic').textContent = kinetic.toFixed(4);
   element('potential').textContent = potential.toFixed(4);
   element('total').textContent = total.toFixed(4);
@@ -244,9 +268,10 @@ function applyField(): void {
   view.update(particles, params); // redraw the arrows, also while paused
 }
 
-/** Set the field controls to what the selected preset starts with, then restart. */
+/** Set the speed and field controls to what the selected preset starts with, then restart. */
 function choosePreset(): void {
   const preset = presetSelect.value as PresetName;
+  element('preset-name').textContent = presetSelect.selectedOptions[0].textContent;
   const field = PRESET_FIELDS[preset];
   // Show only the controls that do something for this preset.
   const eField = PRESET_ELECTRIC_FIELDS[preset];
@@ -267,9 +292,15 @@ function choosePreset(): void {
   fieldAxisSelect.value = field?.axis ?? 'z';
   applyField();
   arrowsBox.checked = true;
-  netBox.checked = false;
-  element('net-row').hidden = !isDemo(preset);
-  showArrowKinds();
+  element('launch-row').hidden = !hasLaunchControl(preset);
+  launch = 1;
+  element<HTMLInputElement>('launch').value = '1';
+  element('launch-value').textContent = '1';
+  const speedSlider = element<HTMLInputElement>('speed');
+  speedSlider.value = String(PRESET_SPEEDS[preset] ?? CONFIG.speed);
+  // Setting the value from code fires no event, so send the one that applies it.
+  speedSlider.dispatchEvent(new Event('input'));
+  updateLegend();
   view.setArrowsVisible(arrowsBox.checked);
   reset();
 }
@@ -285,7 +316,15 @@ function bindSlider(id: string, initial: number, apply: (value: number) => void)
   });
 }
 
-bindSlider('speed', CONFIG.speed, (v) => (speed = v));
+bindSlider('speed', CONFIG.speed, (v) => {
+  speed = v;
+  updateReadout(); // the time rate changes, also while paused
+});
+// A different launch speed is a different run.
+bindSlider('launch', 1, (v) => {
+  launch = v;
+  reset();
+});
 // k and softening change the energy of the system, so they restart the run.
 bindSlider('k', CONFIG.k, (v) => {
   coulombK = v;
@@ -304,19 +343,106 @@ soundBox.addEventListener('change', () => {
   if (soundBox.checked) sound.start();
 });
 
-// H hides the panels, for a clean recording.
+/** Pause or resume the run. */
+function setRunning(value: boolean): void {
+  running = value;
+  playButton.textContent = running ? 'Pause' : 'Play';
+}
+
+/**
+ * Switch to a preset of the current category, paused at its start. Does nothing past
+ * either end, or if it is already chosen.
+ */
+function goToPreset(index: number): void {
+  if (index < 0 || index >= presetSelect.options.length || index === presetSelect.selectedIndex) return;
+  presetSelect.selectedIndex = index;
+  choosePreset();
+  setRunning(false);
+}
+
+/** Start the preset again, paused, at one of its launch speeds. */
+function chooseLaunch(value: number): void {
+  launch = value;
+  element<HTMLInputElement>('launch').value = String(value);
+  element('launch-value').textContent = String(value);
+  reset();
+  setRunning(false);
+}
+
+/** Move the speed slider by one of its steps. It stays within its range. */
+function stepSpeed(direction: -1 | 1): void {
+  const slider = element<HTMLInputElement>('speed');
+  if (direction > 0) slider.stepUp();
+  else slider.stepDown();
+  // Setting the value from code fires no event, so send the one that applies it.
+  slider.dispatchEvent(new Event('input'));
+}
+
+// H hides the controls (but not Play / Pause or the readout), for a clean recording.
+// R restarts the run. PgUp / PgDn step to the previous / next preset, Home goes to the first.
+// Space or Pause pauses and resumes. Up / Down change the speed.
+// 1, 2, 3... restart the preset, paused, at its first, second, third... launch speed.
 window.addEventListener('keydown', (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
   const typing = event.target instanceof HTMLElement && event.target.matches('input[type="text"], select');
-  if (event.key.toLowerCase() === 'h' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
-    document.body.classList.toggle('clean');
+  const key = event.key.toLowerCase();
+  switch (key) {
+    case 'h':
+      if (typing) return;
+      hiddenMode = !hiddenMode;
+      document.body.classList.toggle('clean', hiddenMode);
+      break;
+    case 'r':
+      if (typing) return;
+      reset();
+      break;      
+    // In the cases below, preventDefault stops a focused dropdown or slider from changing too.
+    case 'home':
+      event.preventDefault();
+      goToPreset(0);
+      break;
+    case 'pageup':
+      event.preventDefault();
+      goToPreset(presetSelect.selectedIndex - 1);
+      break;
+    case 'pagedown':
+      event.preventDefault();
+      goToPreset(presetSelect.selectedIndex + 1);
+      break;
+    case 'arrowup':
+      event.preventDefault();
+      stepSpeed(1);
+      break;
+    case 'arrowdown':
+      event.preventDefault();
+      stepSpeed(-1);
+      break;
+    case ' ':
+      if (typing) return;
+      // Space would also press a focused button or tick a focused box, so take the focus away first.
+      if (event.target instanceof HTMLElement) event.target.blur();
+      event.preventDefault();
+      if (!event.repeat) playButton.click();
+      break;
+    case 'pause':
+      // A click does nothing while the button is disabled, so a stopped run stays stopped.
+      if (!event.repeat) playButton.click();
+      break;
+    default: {
+      if (typing || !/^[1-9]$/.test(key)) return;
+      const value = PRESET_LAUNCH_VARIANTS[presetSelect.value as PresetName]?.[Number(key) - 1];
+      if (value !== undefined) chooseLaunch(value);
+    }
   }
 });
 
-playButton.addEventListener('click', () => {
-  running = !running;
-  playButton.textContent = running ? 'Pause' : 'Play';
-});
+playButton.addEventListener('click', () => setRunning(!running));
 element('reset').addEventListener('click', reset);
+// A clicked button would keep the focus, and the browser outlines it at the next key press.
+// Buttons reached with Tab are still outlined.
+for (const button of [playButton, element('reset')]) {
+  button.addEventListener('mousedown', (event) => event.preventDefault());
+}
 presetSelect.addEventListener('change', choosePreset);
 categorySelect.addEventListener('change', () => {
   showCategory();
@@ -339,13 +465,11 @@ magneticBox.addEventListener('change', () => {
   applyField();
   reset();
 });
+// Switching the force mid-flight keeps the charges where they are; only the forces change from here on.
 electricBox.addEventListener('change', () => {
   applyElectric();
-  reset();
-});
-netBox.addEventListener('change', () => {
-  showArrowKinds();
-  view.update(particles, params);
+  view.update(particles, params); // redraw the arrows, also while paused
+  updateReadout();
 });
 arrowsBox.addEventListener('change', () => {
   view.setArrowsVisible(arrowsBox.checked);

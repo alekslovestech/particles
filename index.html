@@ -8,6 +8,7 @@
   <body>
     <div id="view"></div>
     <div id="notice" role="status" hidden></div>
+    <div id="preset-name"></div>
 
     <aside id="panel">
       <h1>Charged particles</h1>
@@ -27,15 +28,14 @@
         <!-- Each group is one category: the page lists a group's options when its category is chosen. -->
         <select id="preset">
           <optgroup label="Charges only">
-            <option value="repel">Like charges repel</option>
-            <option value="attract">Opposite charges attract</option>
-            <option value="orbit">Orbiting pair</option>
-            <option value="oscillating3" selected>Oscillating 3 charges</option>
-            <option value="oscillating4">Oscillating 4 charges</option>
-            <option value="square">Spinning square (balanced)</option>
-            <option value="squareNudged">Spinning square (nudged)</option>
+            <option value="repel">2 positive charges</option>
+            <option value="attract">1 positive, 1 negative</option>
+            <option value="orbit">1 positive, 1 negative, moving</option>
+            <option value="oscillating3" selected>3 charges</option>
+            <option value="oscillating4">4 charges</option>
+            <option value="square">Spinning square</option>
+            <option value="squareNudged">Spinning square, 1 corner moved</option>
             <option value="tetrahedron">Tetrahedron</option>
-            <option value="collision">Colliding pairs</option>
           </optgroup>
           <optgroup label="Electric field">
             <option value="parabola">1. Parabola</option>
@@ -58,6 +58,10 @@
         <span>Speed <output id="speed-value"></output></span>
         <input id="speed" type="range" min="0.1" max="5" step="0.1" />
       </label>
+      <label id="launch-row">
+        <span>Launch speed <output id="launch-value"></output> × circular</span>
+        <input id="launch" type="range" min="0" max="1.6" step="0.05" />
+      </label>
       <label id="magnetic-row" class="check"><input id="magnetic" type="checkbox" /> Magnetic force</label>
       <label id="electric-row" class="check"><input id="electric" type="checkbox" /> Electric force between charges</label>
       <div id="coulomb-controls" class="group">
@@ -75,7 +79,7 @@
         <div id="electric-field-controls" class="group">
           <label id="e-field-strength-row">
             <span>Electric field E <output id="e-field-value"></output></span>
-            <input id="e-field" type="range" min="-3" max="3" step="0.1" />
+            <input id="e-field" type="range" min="-3" max="3" step="0.01" />
           </label>
           <label id="e-field-axis-row">
             Field axis
@@ -105,7 +109,6 @@
         </div>
       </div>
       <label class="check"><input id="arrows" type="checkbox" /> Arrows</label>
-      <label id="net-row" class="check"><input id="net" type="checkbox" /> Net force arrow</label>
       <ul id="arrow-legend"></ul>
 
       <label class="check"><input id="trails" type="checkbox" checked /> Trails</label>
@@ -118,7 +121,7 @@
         <input id="slow-motion" type="checkbox" checked /> Slow motion when close
       </label>
 
-      <p>Drag to orbit, scroll to zoom. Changing k, ε, the electric field, the magnetic field direction, the charge sign or either force restarts the run.</p>
+      <p>Drag to orbit, scroll to zoom. Changing k, ε, the electric field, the magnetic field direction, the charge sign or the magnetic force restarts the run. The electric force between charges can be switched on and off mid-flight.</p>
     </aside>
 
     <aside id="readout">
@@ -128,6 +131,8 @@
         <dd id="time"></dd>
         <dt>Time rate</dt>
         <dd id="rate"></dd>
+        <dt id="launch-label">Launch speed</dt>
+        <dd id="launch-readout"></dd>
         <dt>Kinetic</dt>
         <dd id="kinetic"></dd>
         <dt>Potential</dt>

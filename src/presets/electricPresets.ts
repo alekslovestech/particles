@@ -15,7 +15,7 @@ export const ELECTRIC_FIELDS: Record<ElectricPresetName, FieldSetting> = {
   anchored: { axis: 'y', strength: 0, electricOn: true },
   mirrored: { axis: 'y', strength: -0.5 },
   angles: { axis: 'y', strength: -1 },
-  dipole: { axis: 'y', strength: -0.5, electricOn: true },
+  dipole: { axis: 'y', strength: -0.11, electricOn: true },
 };
 
 export const PARABOLA_TRAP: Trap = { strength: 1, center: new Vector3() };
@@ -62,9 +62,23 @@ function angles(): Particle[] {
   });
 }
 
-/** A pair lying across the field, which twists it towards the field's direction. */
+/**
+ * A bound pair circling in a plane tilted 45 degrees from the one at right angles to the field. The field
+ * stretches and tilts the orbit and keeps changing its shape. It is weak enough that the pair stays bound
+ * for a long time, but only just: a little more field pulls the pair apart, after a delay that is hard to predict.
+ * Keeping the orbit away from the field's own plane stops the pair from ever meeting head on,
+ * as the angular momentum along the field cannot change.
+ */
 function dipole(): Particle[] {
-  return [+1, -1].map((charge) => particle(charge, new Vector3(0.5 * charge, 0, 0), new Vector3(0, 0.6 * charge, 0)));
+  const speed = 0.707; // a circular orbit for a separation of 1
+  const tilt = Math.PI / 4;
+  return [+1, -1].map((charge) =>
+    particle(
+      charge,
+      new Vector3(0.5 * charge, 0, 0),
+      new Vector3(0, speed * Math.sin(tilt) * charge, speed * Math.cos(tilt) * charge),
+    ),
+  );
 }
 
 export const ELECTRIC_PRESETS: Record<ElectricPresetName, () => Particle[]> = {

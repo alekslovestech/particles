@@ -47,6 +47,31 @@ describe('preset "anchored"', () => {
   });
 });
 
+describe('preset "dipole"', () => {
+  const field = new Vector3(0, -0.11, 0);
+
+  it('stays bound for a long time without the charges meeting', () => {
+    const particles = PRESETS.dipole(params);
+    let closest = Infinity;
+    let widest = 0;
+    run(particles, 100, () => {
+      const separation = particles[0].position.distanceTo(particles[1].position);
+      closest = Math.min(closest, separation);
+      widest = Math.max(widest, separation);
+    }, { ...params, electricField: field });
+    expect(closest).toBeGreaterThan(0.25);
+    expect(widest).toBeLessThan(3);
+    // The orbit changes shape, so the separation does not stay at its starting value.
+    expect(widest - closest).toBeGreaterThan(0.5);
+  });
+
+  it('is pulled apart by a stronger field', () => {
+    const particles = PRESETS.dipole(params);
+    run(particles, 100, undefined, { ...params, electricField: new Vector3(0, -0.2, 0) });
+    expect(particles[0].position.distanceTo(particles[1].position)).toBeGreaterThan(8);
+  });
+});
+
 describe('acceleration parts', () => {
   const field = new Vector3(0, -0.5, 0);
 
