@@ -1,30 +1,30 @@
 import { Vector3 } from 'three';
-import { ELECTRIC_FIELDS, ELECTRIC_PRESETS, type ElectricPresetName } from './electricPresets';
-import { MAGNETIC_FIELDS, MAGNETIC_PRESETS, type FieldSetting, type MagneticPresetName } from './magneticPresets';
+import { ELECTRIC_SETTINGS, ELECTRIC_BUILDERS, type ElectricPresetName } from './electricPresets';
+import { MAGNETIC_SETTINGS, MAGNETIC_BUILDERS, type FieldSetting, type MagneticPresetName } from './magneticPresets';
 import type { Particle, PhysicsParams } from '../physics';
-import { LAUNCH_SCALED, LAUNCH_VARIANTS, PLAIN_PRESETS, PLAIN_SPEEDS, type PlainPresetName } from './plainPresets';
+import { PLAIN_LAUNCH_VARIANTS, PLAIN_BUILDERS, PLAIN_PLAYBACK_SPEEDS, type PlainPresetName } from './plainPresets';
 import { CONFIG } from './presetBase';
 
 export { CONFIG };
 
 export type PresetName = PlainPresetName | MagneticPresetName | ElectricPresetName;
 
-/** Whether the user may scale the starting velocities of a preset. */
-export function hasLaunchControl(name: PresetName): boolean {
-  return (LAUNCH_SCALED as ReadonlySet<PresetName>).has(name);
+/** Launch speeds that a preset can start at, which the number keys jump between. Presets not listed have none. */
+export const LAUNCH_VARIANTS_BY_PRESET: Partial<Record<PresetName, readonly number[]>> = PLAIN_LAUNCH_VARIANTS;
+
+/** Whether a preset has launch speeds, and so the launch slider. */
+export function hasLaunchVariants(name: PresetName): boolean {
+  return name in LAUNCH_VARIANTS_BY_PRESET;
 }
 
-/** Launch speeds that the number keys jump between, for presets that have a launch control. */
-export const PRESET_LAUNCH_VARIANTS: Partial<Record<PresetName, readonly number[]>> = LAUNCH_VARIANTS;
-
 /** Playback speed that a preset starts with. Presets not listed start at CONFIG.speed. */
-export const PRESET_SPEEDS: Partial<Record<PresetName, number>> = PLAIN_SPEEDS;
+export const PLAYBACK_SPEED_BY_PRESET: Partial<Record<PresetName, number>> = PLAIN_PLAYBACK_SPEEDS;
 
 /** Electric field that a preset starts with. Presets not listed have none. */
-export const PRESET_ELECTRIC_FIELDS: Partial<Record<PresetName, FieldSetting>> = ELECTRIC_FIELDS;
+export const ELECTRIC_SETTINGS_BY_PRESET: Partial<Record<PresetName, FieldSetting>> = ELECTRIC_SETTINGS;
 
 /** Magnetic field that a preset starts with. Presets not listed have none. */
-export const PRESET_FIELDS: Partial<Record<PresetName, FieldSetting>> = MAGNETIC_FIELDS;
+export const MAGNETIC_SETTINGS_BY_PRESET: Partial<Record<PresetName, FieldSetting>> = MAGNETIC_SETTINGS;
 
 /** Edges of the starting shape, for presets that have one worth drawing. */
 export function outline(name: PresetName, particles: Particle[]): [Vector3, Vector3][] {
@@ -46,10 +46,10 @@ export function outline(name: PresetName, particles: Particle[]): [Vector3, Vect
 }
 
 /** Presets get the current constants, so that orbital speeds can match them. */
-export const PRESETS: Record<PresetName, (params: PhysicsParams) => Particle[]> = {
-  ...PLAIN_PRESETS,
-  ...MAGNETIC_PRESETS,
-  ...ELECTRIC_PRESETS,
+export const PRESET_BUILDERS: Record<PresetName, (params: PhysicsParams) => Particle[]> = {
+  ...PLAIN_BUILDERS,
+  ...MAGNETIC_BUILDERS,
+  ...ELECTRIC_BUILDERS,
 };
 
 /**
@@ -57,7 +57,7 @@ export const PRESETS: Record<PresetName, (params: PhysicsParams) => Particle[]> 
  * the presets that offer it: 1 is the design, 0 starts from rest.
  */
 export function startPreset(name: PresetName, params: PhysicsParams, launch = 1): Particle[] {
-  const particles = PRESETS[name](params);
-  if (hasLaunchControl(name)) for (const p of particles) p.velocity.multiplyScalar(launch);
+  const particles = PRESET_BUILDERS[name](params);
+  if (hasLaunchVariants(name)) for (const p of particles) p.velocity.multiplyScalar(launch);
   return particles;
 }

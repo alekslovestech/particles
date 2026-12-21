@@ -4,7 +4,7 @@ import { PARABOLA_TRAP } from './presets/electricPresets';
 import { ARROWS, type ArrowName } from './arrows';
 import { hasEscaped, kineticEnergy, oppositeChargesMeet, potentialEnergy, type Particle, type Trap } from './physics';
 import { advance, slowMotionRate } from './playback';
-import { CONFIG, outline, PRESET_ELECTRIC_FIELDS, PRESET_FIELDS, PRESET_LAUNCH_VARIANTS, PRESET_SPEEDS, hasLaunchControl, startPreset, type PresetName } from './presets';
+import { CONFIG, outline, ELECTRIC_SETTINGS_BY_PRESET, MAGNETIC_SETTINGS_BY_PRESET, LAUNCH_VARIANTS_BY_PRESET, PLAYBACK_SPEED_BY_PRESET, hasLaunchVariants, startPreset, type PresetName } from './presets';
 import { SceneView } from './scene';
 import { peakAcceleration, Sound, soundLevel } from './sound';
 
@@ -98,7 +98,7 @@ let pending = 0;
 
 /** Field demos are those with an external field; their charges need not interact. */
 function isDemo(preset: PresetName): boolean {
-  return !!(PRESET_FIELDS[preset] || PRESET_ELECTRIC_FIELDS[preset]);
+  return !!(MAGNETIC_SETTINGS_BY_PRESET[preset] || ELECTRIC_SETTINGS_BY_PRESET[preset]);
 }
 
 /** Switch the electric force as the preset asks, and show the controls that go with it. */
@@ -120,7 +120,7 @@ function applyElectric(): void {
 function availableArrows(preset: PresetName): ArrowName[] {
   const forces: ArrowName[] = [];
   if (magneticBox.checked) forces.push('magnetic');
-  if (PRESET_ELECTRIC_FIELDS[preset]) forces.push('field');
+  if (ELECTRIC_SETTINGS_BY_PRESET[preset]) forces.push('field');
   if (params.k !== 0) forces.push('charges');
   return ['velocity', ...forces, ...(isDemo(preset) || forces.length > 1 ? (['net'] as const) : [])];
 }
@@ -238,7 +238,7 @@ function updateReadout(): void {
   const rate = speed * (slowMotion() ? slowMotionRate(particles) : 1);
   element('rate').textContent = `${rate.toFixed(2)}×`;
   // Only for presets that have a launch speed.
-  const hasLaunch = hasLaunchControl(presetSelect.value as PresetName);
+  const hasLaunch = hasLaunchVariants(presetSelect.value as PresetName);
   element('launch-label').hidden = !hasLaunch;
   element('launch-readout').hidden = !hasLaunch;
   element('launch-readout').textContent = `${launch.toFixed(2)}×`;
@@ -272,9 +272,9 @@ function applyField(): void {
 function choosePreset(): void {
   const preset = presetSelect.value as PresetName;
   element('preset-name').textContent = presetSelect.selectedOptions[0].textContent;
-  const field = PRESET_FIELDS[preset];
+  const field = MAGNETIC_SETTINGS_BY_PRESET[preset];
   // Show only the controls that do something for this preset.
-  const eField = PRESET_ELECTRIC_FIELDS[preset];
+  const eField = ELECTRIC_SETTINGS_BY_PRESET[preset];
   element('demo-controls').hidden = !isDemo(preset);
   params.trap = preset === 'parabola' || preset === 'anchored' ? PARABOLA_TRAP : undefined;
   element('electric-field-controls').hidden = !eField;
@@ -292,12 +292,12 @@ function choosePreset(): void {
   fieldAxisSelect.value = field?.axis ?? 'z';
   applyField();
   arrowsBox.checked = true;
-  element('launch-row').hidden = !hasLaunchControl(preset);
+  element('launch-row').hidden = !hasLaunchVariants(preset);
   launch = 1;
   element<HTMLInputElement>('launch').value = '1';
   element('launch-value').textContent = '1';
   const speedSlider = element<HTMLInputElement>('speed');
-  speedSlider.value = String(PRESET_SPEEDS[preset] ?? CONFIG.speed);
+  speedSlider.value = String(PLAYBACK_SPEED_BY_PRESET[preset] ?? CONFIG.speed);
   // Setting the value from code fires no event, so send the one that applies it.
   speedSlider.dispatchEvent(new Event('input'));
   updateLegend();
@@ -430,7 +430,7 @@ window.addEventListener('keydown', (event) => {
       break;
     default: {
       if (typing || !/^[1-9]$/.test(key)) return;
-      const value = PRESET_LAUNCH_VARIANTS[presetSelect.value as PresetName]?.[Number(key) - 1];
+      const value = LAUNCH_VARIANTS_BY_PRESET[presetSelect.value as PresetName]?.[Number(key) - 1];
       if (value !== undefined) chooseLaunch(value);
     }
   }

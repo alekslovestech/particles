@@ -9,7 +9,7 @@ import { particle } from './presetBase';
 
 export type ElectricPresetName = 'parabola' | 'anchored' | 'mirrored' | 'angles' | 'dipole';
 
-export const ELECTRIC_FIELDS: Record<ElectricPresetName, FieldSetting> = {
+export const ELECTRIC_SETTINGS: Record<ElectricPresetName, FieldSetting> = {
   // No uniform field: this one uses PARABOLA_TRAP.
   parabola: { axis: 'y', strength: 0 },
   anchored: { axis: 'y', strength: 0, electricOn: true },
@@ -81,7 +81,7 @@ function dipole(): Particle[] {
   );
 }
 
-export const ELECTRIC_PRESETS: Record<ElectricPresetName, () => Particle[]> = {
+export const ELECTRIC_BUILDERS: Record<ElectricPresetName, () => Particle[]> = {
   parabola,
   anchored,
   mirrored,

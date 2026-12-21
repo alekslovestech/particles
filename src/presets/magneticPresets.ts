@@ -17,7 +17,7 @@ export interface FieldSetting {
 }
 
 /** Magnetic field that each of these presets starts with. */
-export const MAGNETIC_FIELDS: Record<MagneticPresetName, FieldSetting> = {
+export const MAGNETIC_SETTINGS: Record<MagneticPresetName, FieldSetting> = {
   single: { axis: 'z', strength: 1 },
   opposite: { axis: 'z', strength: 1, electricOn: true },
   speeds: { axis: 'z', strength: 1 },
@@ -57,7 +57,7 @@ function trap(): Particle[] {
   return [+1, -1].map((side) => particle(+1, new Vector3(0.75 * side, 0, 0)));
 }
 
-export const MAGNETIC_PRESETS: Record<MagneticPresetName, () => Particle[]> = {
+export const MAGNETIC_BUILDERS: Record<MagneticPresetName, () => Particle[]> = {
   single,
   opposite,
   speeds,

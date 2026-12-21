@@ -14,21 +14,16 @@ export type PlainPresetName =
   | 'tetrahedron';
 
 /**
- * Presets whose starting velocities the user may scale. At 1 they start as designed, so
- * for the orbit that is the speed that holds a circle.
+ * Launch speeds that each of these presets can be started at, in the order to show them. A
+ * launch speed scales every starting velocity, so 1 is the preset as designed (for the orbit,
+ * the speed that holds a circle). Presets listed here get the launch slider and number keys.
  */
-export const LAUNCH_SCALED: ReadonlySet<PlainPresetName> = new Set(['orbit']);
-
-/**
- * Launch speeds to jump between with the number keys, in the order to show them. Only for
- * presets in LAUNCH_SCALED.
- */
-export const LAUNCH_VARIANTS: Partial<Record<PlainPresetName, readonly number[]>> = {
+export const PLAIN_LAUNCH_VARIANTS: Partial<Record<PlainPresetName, readonly number[]>> = {
   orbit: [1, 0.7, 1.45],
 };
 
 /** Playback speed that each of these presets starts with. Presets not listed start at CONFIG.speed. */
-export const PLAIN_SPEEDS: Partial<Record<PlainPresetName, number>> = {
+export const PLAIN_PLAYBACK_SPEEDS: Partial<Record<PlainPresetName, number>> = {
   oscillating3: 2,
   repel: 1.5,
   attract: 0.5,
@@ -135,7 +130,7 @@ function releasedPair(second: number): Particle[] {
   return [particle(+1, new Vector3(-h, 0, 0)), particle(second, new Vector3(h, 0, 0))];
 }
 
-export const PLAIN_PRESETS: Record<PlainPresetName, (params: PhysicsParams) => Particle[]> = {
+export const PLAIN_BUILDERS: Record<PlainPresetName, (params: PhysicsParams) => Particle[]> = {
   oscillating3: triangle,
   oscillating4: alternating,
   repel: () => releasedPair(+1),
