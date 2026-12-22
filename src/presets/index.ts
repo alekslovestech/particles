@@ -2,20 +2,16 @@ import { Vector3 } from 'three';
 import { ELECTRIC_SETTINGS, ELECTRIC_BUILDERS, type ElectricPresetName } from './electricPresets';
 import { MAGNETIC_SETTINGS, MAGNETIC_BUILDERS, type FieldSetting, type MagneticPresetName } from './magneticPresets';
 import type { Particle, PhysicsParams } from '../physics';
-import { PLAIN_LAUNCH_VARIANTS, PLAIN_BUILDERS, PLAIN_PLAYBACK_SPEEDS, type PlainPresetName } from './plainPresets';
+import { PLAIN_ADJUSTMENTS, PLAIN_BUILDERS, PLAIN_PLAYBACK_SPEEDS, type Adjustment, type PlainPresetName } from './plainPresets';
 import { CONFIG } from './presetBase';
 
 export { CONFIG };
+export type { Adjustment };
 
 export type PresetName = PlainPresetName | MagneticPresetName | ElectricPresetName;
 
-/** Launch speeds that a preset can start at, which the number keys jump between. Presets not listed have none. */
-export const LAUNCH_VARIANTS_BY_PRESET: Partial<Record<PresetName, readonly number[]>> = PLAIN_LAUNCH_VARIANTS;
-
-/** Whether a preset has launch speeds, and so the launch slider. */
-export function hasLaunchVariants(name: PresetName): boolean {
-  return name in LAUNCH_VARIANTS_BY_PRESET;
-}
+/** What the user can change about how a preset starts. Presets not listed have nothing. */
+export const ADJUSTMENT_BY_PRESET: Partial<Record<PresetName, Adjustment>> = PLAIN_ADJUSTMENTS;
 
 /** Playback speed that a preset starts with. Presets not listed start at CONFIG.speed. */
 export const PLAYBACK_SPEED_BY_PRESET: Partial<Record<PresetName, number>> = PLAIN_PLAYBACK_SPEEDS;
@@ -53,11 +49,16 @@ export const PRESET_BUILDERS: Record<PresetName, (params: PhysicsParams) => Part
 };
 
 /**
- * The particles of a preset as it starts. `launch` scales every starting velocity, for
- * the presets that offer it: 1 is the design, 0 starts from rest.
+ * The particles of a preset as it starts. `amount` is for the presets that have an
+ * adjustment, and defaults to its first variant, the preset as designed.
  */
-export function startPreset(name: PresetName, params: PhysicsParams, launch = 1): Particle[] {
+export function startPreset(name: PresetName, params: PhysicsParams, amount?: number): Particle[] {
   const particles = PRESET_BUILDERS[name](params);
-  if (hasLaunchVariants(name)) for (const p of particles) p.velocity.multiplyScalar(launch);
+  const adjustment = ADJUSTMENT_BY_PRESET[name];
+  if (!adjustment) return particles;
+
+  const value = amount ?? adjustment.variants[0];
+  if (adjustment.kind === 'launch') for (const p of particles) p.velocity.multiplyScalar(value);
+  else particles[0].position.x += value;
   return particles;
 }

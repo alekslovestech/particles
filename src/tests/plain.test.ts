@@ -1,10 +1,10 @@
 import { Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { computeAccelerations, escapeSpeed, hasEscaped, oppositeChargesMeet, type Particle } from '../physics';
+import { computeAccelerations, escapeSpeed, hasEscaped, oppositeChargesMeet, step, type Particle } from '../physics';
 import { ELECTRIC_BUILDERS } from '../presets/electricPresets';
 import { MAGNETIC_BUILDERS } from '../presets/magneticPresets';
 import { expectConservation, params, run } from './testHelpers';
-import { hasLaunchVariants, outline, LAUNCH_VARIANTS_BY_PRESET, PRESET_BUILDERS, startPreset, type PresetName } from '../presets';
+import { ADJUSTMENT_BY_PRESET, CONFIG, outline, PRESET_BUILDERS, startPreset, type PresetName } from '../presets';
 
 // The long runs take many small steps.
 vi.setConfig({ testTimeout: 60_000 });
@@ -58,9 +58,13 @@ describe('forces', () => {
   });
 });
 
-describe.each(['orbit', 'square', 'squareNudged'] as const)('preset "%s"', (name) => {
+describe.each([
+  ['orbit', 1],
+  ['square', 0],
+  ['square', 0.01],
+] as const)('preset "%s" with adjustment %s', (name, amount) => {
   it('turns as a rigid shape at first', () => {
-    const particles = PRESET_BUILDERS[name](params);
+    const particles = startPreset(name, params, amount);
     const radius = particles[1].position.length();
     run(particles, 5, () => {
       for (const p of particles) expect(p.position.length()).toBeCloseTo(radius, 1);
@@ -196,24 +200,50 @@ describe('spinning square', () => {
   });
 
   it('breaks up once a corner is nudged', () => {
-    const particles = PRESET_BUILDERS.squareNudged(params);
+    const particles = startPreset('square', params, 0.01);
     run(particles, 30);
     expect(spread(particles)).toBeGreaterThan(1);
+  });
+
+  it('is the balanced square when the nudge is 0, and moves only the first charge otherwise', () => {
+    const design = PRESET_BUILDERS.square(params);
+    const same = startPreset('square', params, 0);
+    const nudged = startPreset('square', params, 0.01);
+    design.forEach((p, i) => {
+      expect(same[i].position.distanceTo(p.position)).toBe(0);
+      expect(nudged[i].velocity.distanceTo(p.velocity)).toBe(0);
+      expect(nudged[i].position.distanceTo(p.position)).toBeCloseTo(i === 0 ? 0.01 : 0, 12);
+    });
+  });
+
+  it('breaks later for a smaller nudge, but still breaks', () => {
+    const timeToBreak = (nudge: number) => {
+      const particles = startPreset('square', params, nudge);
+      for (let t = 0; t < 150; t += CONFIG.dt) {
+        step(particles, CONFIG.dt, params);
+        if (spread(particles) > 0.5) return t;
+      }
+      return Infinity;
+    };
+    const big = timeToBreak(0.01);
+    const small = timeToBreak(0.0001);
+    expect(big).toBeLessThan(small);
+    expect(small).toBeLessThan(150);
   });
 });
 
 describe('launch speed of the orbit', () => {
   const apart = (particles: Particle[]) => particles[0].position.distanceTo(particles[1].position);
 
-  it('lists the circular speed first, and no negative speed', () => {
-    for (const variants of Object.values(LAUNCH_VARIANTS_BY_PRESET)) {
-      expect(variants[0]).toBe(1);
+  it('lists the design first, and no negative amount', () => {
+    for (const { kind, variants } of Object.values(ADJUSTMENT_BY_PRESET)) {
+      expect(variants[0]).toBe(kind === 'launch' ? 1 : 0);
       for (const v of variants) expect(v).toBeGreaterThanOrEqual(0);
     }
   });
 
-  it('is offered for the orbit only among the plain presets', () => {
-    expect(plain.filter(hasLaunchVariants)).toEqual(['orbit']);
+  it('is offered for the orbit and the square only among the plain presets', () => {
+    expect(plain.filter((name) => name in ADJUSTMENT_BY_PRESET)).toEqual(['orbit', 'square']);
   });
 
   it('at 1 is the circular orbit, and scales the velocities otherwise', () => {

@@ -10,16 +10,23 @@ export type PlainPresetName =
   | 'attract'
   | 'orbit'
   | 'square'
-  | 'squareNudged'
   | 'tetrahedron';
 
 /**
- * Launch speeds that each of these presets can be started at, in the order to show them. A
- * launch speed scales every starting velocity, so 1 is the preset as designed (for the orbit,
- * the speed that holds a circle). Presets listed here get the launch slider and number keys.
+ * Something that the user can change about how a preset starts, with the amounts to jump
+ * between with the number keys, in the order to show them. The first is the preset as designed.
+ * - launch scales every starting velocity. For the orbit, 1 is the speed that holds a circle.
+ * - nudge moves the first charge along X by this much. For the square, 0 is perfectly balanced.
  */
-export const PLAIN_LAUNCH_VARIANTS: Partial<Record<PlainPresetName, readonly number[]>> = {
-  orbit: [1, 0.7, 1.45],
+export interface Adjustment {
+  kind: 'launch' | 'nudge';
+  variants: readonly number[];
+}
+
+/** The adjustments of these presets. Presets listed here get a slider and the number keys. */
+export const PLAIN_ADJUSTMENTS: Partial<Record<PlainPresetName, Adjustment>> = {
+  orbit: { kind: 'launch', variants: [1, 0.7, 1.45] },
+  square: { kind: 'nudge', variants: [0, 0.01, 0.0001] },
 };
 
 /** Playback speed that each of these presets starts with. Presets not listed start at CONFIG.speed. */
@@ -28,6 +35,7 @@ export const PLAIN_PLAYBACK_SPEEDS: Partial<Record<PlainPresetName, number>> = {
   repel: 1.5,
   attract: 0.5,
   orbit: 2.5,
+  square: 5,
 };
 
 /** Two positive charges on the X axis, two negative charges on the Y axis. */
@@ -86,7 +94,9 @@ function orbitingPair(separation: number, params: PhysicsParams): Particle[] {
 
 /**
  * Alternating charges on a square, each given the speed that keeps it on a circle.
- * Perfectly balanced, so by symmetry it keeps rotating as a rigid shape.
+ * Perfectly balanced, so by symmetry it keeps rotating as a rigid shape. The balance is
+ * unstable though: any offset, even the rounding error of the computer, grows until the
+ * square breaks up and a charge is flung out.
  */
 function spinningSquare(params: PhysicsParams): Particle[] {
   const d = CONFIG.distance;
@@ -99,16 +109,6 @@ function spinningSquare(params: PhysicsParams): Particle[] {
     ],
     params,
   );
-  return particles;
-}
-
-/**
- * The same square with one corner offset slightly. The balance is unstable, so the
- * offset grows until the square breaks up and one charge is flung out.
- */
-function nudgedSquare(params: PhysicsParams): Particle[] {
-  const particles = spinningSquare(params);
-  particles[0].position.x += 0.01;
   return particles;
 }
 
@@ -138,6 +138,5 @@ export const PLAIN_BUILDERS: Record<PlainPresetName, (params: PhysicsParams) => 
 
   orbit: (params) => orbitingPair(2, params),
   square: spinningSquare,
-  squareNudged: nudgedSquare,
   tetrahedron,
 };

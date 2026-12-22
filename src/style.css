@@ -116,6 +116,22 @@ label.check {
   align-items: center;
 }
 
+/* The nudges, two rows of two. The chosen one is lit. */
+#nudge-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+#nudge-buttons button {
+  padding: 3px 0;
+}
+
+#nudge-buttons button[aria-checked='true'] {
+  border-color: #4f9dff;
+  background: rgb(79 157 255 / 0.25);
+}
+
 #arrow-legend {
   display: flex;
   flex-direction: column;

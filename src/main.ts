@@ -4,7 +4,8 @@ import { PARABOLA_TRAP } from './presets/electricPresets';
 import { ARROWS, type ArrowName } from './arrows';
 import { hasEscaped, kineticEnergy, oppositeChargesMeet, potentialEnergy, type Particle, type Trap } from './physics';
 import { advance, slowMotionRate } from './playback';
-import { CONFIG, outline, ELECTRIC_SETTINGS_BY_PRESET, MAGNETIC_SETTINGS_BY_PRESET, LAUNCH_VARIANTS_BY_PRESET, PLAYBACK_SPEED_BY_PRESET, hasLaunchVariants, startPreset, type PresetName } from './presets';
+import { formatAmount, formatNudge, NUDGE_CHOICES } from './adjustment';
+import { ADJUSTMENT_BY_PRESET, CONFIG, outline, ELECTRIC_SETTINGS_BY_PRESET, MAGNETIC_SETTINGS_BY_PRESET, PLAYBACK_SPEED_BY_PRESET, startPreset, type PresetName } from './presets';
 import { SceneView } from './scene';
 import { peakAcceleration, Sound, soundLevel } from './sound';
 
@@ -80,8 +81,8 @@ for (const name of Object.keys(ARROWS) as ArrowName[]) {
 
 const params = { k: CONFIG.k, softening: CONFIG.softening, magneticField: new Vector3(), electricField: new Vector3(), trap: undefined as Trap | undefined };
 let speed = CONFIG.speed;
-/** How much the starting velocities are scaled, for presets that offer it. 1 is the design. */
-let launch = 1;
+/** The amount of the preset's adjustment (launch speed or nudge), for presets that have one. */
+let amount = 1;
 /** The k slider's value. params.k is 0 instead while the electric force is off. */
 let coulombK = CONFIG.k;
 let running = true;
@@ -205,7 +206,7 @@ function checkEscapes(): void {
 
 function reset(): void {
   const preset = presetSelect.value as PresetName;
-  particles = startPreset(preset, params, launch);
+  particles = startPreset(preset, params, amount);
   element('electric-row').hidden = !isDemo(preset) || particles.length < 2;
   // A field demo with only one charge lets the user choose its sign.
   const signOption = isDemo(preset) && particles.length === 1 && !params.trap;
@@ -237,11 +238,14 @@ function updateReadout(): void {
   // How fast the run is being watched: the chosen speed, times any slow motion.
   const rate = speed * (slowMotion() ? slowMotionRate(particles) : 1);
   element('rate').textContent = `${rate.toFixed(2)}×`;
-  // Only for presets that have a launch speed.
-  const hasLaunch = hasLaunchVariants(presetSelect.value as PresetName);
-  element('launch-label').hidden = !hasLaunch;
-  element('launch-readout').hidden = !hasLaunch;
-  element('launch-readout').textContent = `${launch.toFixed(2)}×`;
+  // Only for presets that have an adjustment.
+  const adjustment = ADJUSTMENT_BY_PRESET[presetSelect.value as PresetName];
+  element('adjustment-label').hidden = !adjustment;
+  element('adjustment-readout').hidden = !adjustment;
+  if (adjustment) {
+    element('adjustment-label').textContent = adjustment.kind === 'launch' ? 'Launch speed' : 'Nudge';
+    element('adjustment-readout').textContent = formatAmount(adjustment.kind, amount);
+  }
   element('kinetic').textContent = kinetic.toFixed(4);
   element('potential').textContent = potential.toFixed(4);
   element('total').textContent = total.toFixed(4);
@@ -292,10 +296,10 @@ function choosePreset(): void {
   fieldAxisSelect.value = field?.axis ?? 'z';
   applyField();
   arrowsBox.checked = true;
-  element('launch-row').hidden = !hasLaunchVariants(preset);
-  launch = 1;
-  element<HTMLInputElement>('launch').value = '1';
-  element('launch-value').textContent = '1';
+  const adjustment = ADJUSTMENT_BY_PRESET[preset];
+  element('launch-row').hidden = adjustment?.kind !== 'launch';
+  element('nudge-row').hidden = adjustment?.kind !== 'nudge';
+  if (adjustment) showAmount(adjustment.kind, adjustment.variants[0]);
   const speedSlider = element<HTMLInputElement>('speed');
   speedSlider.value = String(PLAYBACK_SPEED_BY_PRESET[preset] ?? CONFIG.speed);
   // Setting the value from code fires no event, so send the one that applies it.
@@ -320,11 +324,28 @@ bindSlider('speed', CONFIG.speed, (v) => {
   speed = v;
   updateReadout(); // the time rate changes, also while paused
 });
-// A different launch speed is a different run.
+// A different launch speed or nudge is a different run.
 bindSlider('launch', 1, (v) => {
-  launch = v;
+  amount = v;
   reset();
 });
+
+/** One button for each nudge. The chosen one is lit, as in a set of radio buttons. */
+const nudgeButtons: HTMLButtonElement[] = [];
+for (const nudge of NUDGE_CHOICES) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.role = 'radio';
+  button.textContent = formatNudge(nudge);
+  // A clicked button would keep the focus, and Space would press it again.
+  button.addEventListener('mousedown', (event) => event.preventDefault());
+  button.addEventListener('click', () => {
+    showAmount('nudge', nudge);
+    reset();
+  });
+  nudgeButtons.push(button);
+}
+element('nudge-buttons').append(...nudgeButtons);
 // k and softening change the energy of the system, so they restart the run.
 bindSlider('k', CONFIG.k, (v) => {
   coulombK = v;
@@ -360,11 +381,20 @@ function goToPreset(index: number): void {
   setRunning(false);
 }
 
-/** Start the preset again, paused, at one of its launch speeds. */
-function chooseLaunch(value: number): void {
-  launch = value;
-  element<HTMLInputElement>('launch').value = String(value);
-  element('launch-value').textContent = String(value);
+/** Set the amount of the preset's adjustment, and the slider that shows it. */
+function showAmount(kind: 'launch' | 'nudge', value: number): void {
+  amount = value;
+  if (kind === 'launch') {
+    element<HTMLInputElement>('launch').value = String(value);
+    element('launch-value').textContent = String(value);
+  } else {
+    nudgeButtons.forEach((button, i) => (button.ariaChecked = String(NUDGE_CHOICES[i] === value)));
+  }
+}
+
+/** Start the preset again, paused, at one of the variants of its adjustment. */
+function chooseVariant(kind: 'launch' | 'nudge', value: number): void {
+  showAmount(kind, value);
   reset();
   setRunning(false);
 }
@@ -381,7 +411,7 @@ function stepSpeed(direction: -1 | 1): void {
 // H hides the controls (but not Play / Pause or the readout), for a clean recording.
 // R restarts the run. PgUp / PgDn step to the previous / next preset, Home goes to the first.
 // Space or Pause pauses and resumes. Up / Down change the speed.
-// 1, 2, 3... restart the preset, paused, at its first, second, third... launch speed.
+// 1, 2, 3... restart the preset, paused, at its first, second, third... launch speed or nudge.
 window.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const typing = event.target instanceof HTMLElement && event.target.matches('input[type="text"], select');
@@ -430,8 +460,9 @@ window.addEventListener('keydown', (event) => {
       break;
     default: {
       if (typing || !/^[1-9]$/.test(key)) return;
-      const value = LAUNCH_VARIANTS_BY_PRESET[presetSelect.value as PresetName]?.[Number(key) - 1];
-      if (value !== undefined) chooseLaunch(value);
+      const adjustment = ADJUSTMENT_BY_PRESET[presetSelect.value as PresetName];
+      const value = adjustment?.variants[Number(key) - 1];
+      if (adjustment && value !== undefined) chooseVariant(adjustment.kind, value);
     }
   }
 });
