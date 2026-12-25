@@ -109,3 +109,15 @@ describe('acceleration parts', () => {
     }
   });
 });
+
+describe('preset "xmas"', () => {
+  it('has equal numbers of both signs and keeps its shape', () => {
+    const particles = PRESET_BUILDERS.xmas(params);
+    expect(particles.reduce((sum, p) => sum + p.charge, 0)).toBe(0);
+    let wander = 0;
+    run(particles, 10, () => {
+      for (const p of particles) wander = Math.max(wander, p.position.distanceTo(p.tether!.home));
+    }, params);
+    expect(wander).toBeLessThan(0.3);
+  });
+});

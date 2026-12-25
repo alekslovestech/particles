@@ -22,8 +22,49 @@ export const ELECTRIC_SETTINGS_BY_PRESET: Partial<Record<PresetName, FieldSettin
 /** Magnetic field that a preset starts with. Presets not listed have none. */
 export const MAGNETIC_SETTINGS_BY_PRESET: Partial<Record<PresetName, FieldSetting>> = MAGNETIC_SETTINGS;
 
+/**
+ * The tree's horizontal planes: charges at about the same height are joined into a ring, in the order that they
+ * go around the vertical axis. The negative charges, the star and the skirts, are also joined down the edges
+ * of the tree, each to the charge above it that is nearest around the axis. The trunk, a positive charge alone
+ * at its height, is joined to nothing.
+ */
+function xmasOutline(particles: Particle[]): [Vector3, Vector3][] {
+  const sameHeight = 0.05;
+  const levels: Particle[][] = [];
+  for (const p of [...particles].sort((a, b) => b.position.y - a.position.y)) {
+    const level = levels.find((l) => Math.abs(l[0].position.y - p.position.y) < sameHeight);
+    if (level) level.push(p);
+    else levels.push([p]);
+  }
+
+  const edge = (a: Particle, b: Particle): [Vector3, Vector3] => [a.position.clone(), b.position.clone()];
+  const turn = (p: Particle) => Math.atan2(p.position.z, p.position.x);
+  const apart = (a: Particle, b: Particle) => {
+    const difference = Math.abs(turn(a) - turn(b)) % (2 * Math.PI);
+    return Math.min(difference, 2 * Math.PI - difference);
+  };
+
+  const edges: [Vector3, Vector3][] = [];
+  for (const ring of levels.filter((l) => l.length > 1)) {
+    ring.sort((a, b) => turn(a) - turn(b));
+    ring.forEach((p, i) => {
+      if (ring.length > 2 || i === 0) edges.push(edge(p, ring[(i + 1) % ring.length]));
+    });
+  }
+
+  const edgeLevels = levels.filter((l) => l[0].charge < 0);
+  edgeLevels.slice(1).forEach((lower, i) => {
+    const upper = edgeLevels[i];
+    for (const p of lower) {
+      edges.push(edge(p, upper.reduce((best, q) => (apart(p, q) < apart(p, best) ? q : best))));
+    }
+  });
+  return edges;
+}
+
 /** Edges of the starting shape, for presets that have one worth drawing. */
 export function outline(name: PresetName, particles: Particle[]): [Vector3, Vector3][] {
+  if (name === 'xmas') return xmasOutline(particles);
   if (name !== 'tetrahedron') return [];
 
   const distance = (a: Particle, b: Particle) => a.position.distanceTo(b.position);

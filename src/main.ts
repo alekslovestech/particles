@@ -226,6 +226,7 @@ function reset(): void {
   view.setParticles(particles);
   view.resetZoom();
   view.setOutline(outline(preset, particles));
+  view.setAxesVisible(preset !== 'xmas'); // the tree is drawn with its own horizontal planes
   view.update(particles, params);
   updateReadout();
 }
@@ -381,6 +382,18 @@ function goToPreset(index: number): void {
   setRunning(false);
 }
 
+/** The keys that go to a category, by the label of its group in the page. */
+const CATEGORY_KEYS: Record<string, string> = { c: 'Charges only', e: 'Electric field', m: 'Magnetic field' };
+
+/** Switch to the first preset of a category, paused at its start. Does nothing if already in that category. */
+function goToCategory(label: string): void {
+  if (categorySelect.value === label || !menu.has(label)) return;
+  categorySelect.value = label;
+  showCategory();
+  choosePreset();
+  setRunning(false);
+}
+
 /** Set the amount of the preset's adjustment, and the slider that shows it. */
 function showAmount(kind: 'launch' | 'nudge', value: number): void {
   amount = value;
@@ -409,7 +422,7 @@ function stepSpeed(direction: -1 | 1): void {
 }
 
 // H hides the controls (but not Play / Pause or the readout), for a clean recording.
-// R restarts the run. PgUp / PgDn step to the previous / next preset, Home goes to the first.
+// R restarts the run. C / E / M go to the charges-only / electric / magnetic presets. PgUp / PgDn step to the previous / next preset, Home goes to the first.
 // Space or Pause pauses and resumes. Up / Down change the speed.
 // 1, 2, 3... restart the preset, paused, at its first, second, third... launch speed or nudge.
 window.addEventListener('keydown', (event) => {
@@ -439,13 +452,24 @@ window.addEventListener('keydown', (event) => {
       event.preventDefault();
       goToPreset(presetSelect.selectedIndex + 1);
       break;
+    // A focused dropdown keeps the arrow keys, so that it can be used from the keyboard.
     case 'arrowup':
+      if (event.target instanceof HTMLSelectElement) return;
       event.preventDefault();
       stepSpeed(1);
       break;
     case 'arrowdown':
+      if (event.target instanceof HTMLSelectElement) return;
       event.preventDefault();
       stepSpeed(-1);
+      break;
+    case 'c':
+    case 'e':
+    case 'm':
+      // Even in a dropdown, which would otherwise jump to an option that starts with the letter.
+      if (event.target instanceof HTMLInputElement && event.target.type === 'text') return;
+      event.preventDefault();
+      goToCategory(CATEGORY_KEYS[key]);
       break;
     case ' ':
       if (typing) return;

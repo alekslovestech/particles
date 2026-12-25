@@ -66,7 +66,7 @@ Tetrahedron also draws a wireframe of its starting shape.
 ## Keys
 
 - H hides or shows the controls, for a clean recording. Space or Pause pauses and resumes. R restarts.
-- PgUp / PgDn step to the previous / next preset, Home goes to the first. Up / Down change the speed.
+- PgUp / PgDn step to the previous / next preset, Home goes to the first. C, E and M go to the first preset of the charges-only, electric field and magnetic field category. Up / Down change the speed, except in a focused dropdown, where they move through its options.
 - 1, 2, 3 restart the preset, paused, at its first, second, third variant of its launch speed or nudge, where it has one: the orbit has launch speeds 1, 0.7 and 1.45, and the square has nudges 0, 0.01 and 0.0001. The Simulation readout shows the current one.
 
 Constants are in `src/presets/presetBase.ts`. Charges-only presets are in `src/presets/plainPresets.ts`, magnetic ones in `src/presets/magneticPresets.ts`, electric field ones in `src/presets/electricPresets.ts`.

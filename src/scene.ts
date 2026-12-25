@@ -49,6 +49,8 @@ export class SceneView {
   private electricLinesVisible = true;
   private electricField = new THREE.Vector3();
   private trapped = false;
+  /** The X, Y and Z axes with their labels. */
+  private axes = new THREE.Group();
 
   constructor(private container: HTMLElement) {
     this.scene.background = BACKGROUND;
@@ -61,7 +63,8 @@ export class SceneView {
 
     const grid = new THREE.GridHelper(10, 10, 0x2a3140, 0x1a1f2b);
     grid.rotation.x = Math.PI / 2; // lie in the XY plane, where the charges start
-    this.scene.add(grid, new THREE.AxesHelper(3), this.outline, this.fieldLines, this.electricLines);
+    this.axes.add(new THREE.AxesHelper(3));
+    this.scene.add(grid, this.axes, this.outline, this.fieldLines, this.electricLines);
     const axisLabels: [string, THREE.Vector3Tuple][] = [
       ['X', [3.3, 0, 0]],
       ['Y', [0, 3.3, 0]],
@@ -70,7 +73,7 @@ export class SceneView {
     for (const [text, position] of axisLabels) {
       const label = textSprite(text, '#8b93a7');
       label.position.set(...position);
-      this.scene.add(label);
+      this.axes.add(label);
     }
 
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x223044, 1.6));
@@ -84,6 +87,10 @@ export class SceneView {
   }
 
   /** Draw a fixed wireframe made of the given edges; none clears it. */
+  setAxesVisible(visible: boolean): void {
+    this.axes.visible = visible;
+  }
+
   setOutline(edges: [THREE.Vector3, THREE.Vector3][]): void {
     this.outline.geometry.dispose();
     this.outline.geometry = new THREE.BufferGeometry().setFromPoints(edges.flat());
