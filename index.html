@@ -58,13 +58,14 @@
         <span>Speed <output id="speed-value"></output></span>
         <input id="speed" type="range" min="0.1" max="50" step="0.1" />
       </label>
-      <label id="launch-row">
-        <span>Launch speed <output id="launch-value"></output> × circular</span>
-        <input id="launch" type="range" min="0" max="1.6" step="0.05" />
+      <!-- The preset's own parameter, if it has one: a slider or buttons. -->
+      <label id="adjustment-slider-row">
+        <span><span id="adjustment-slider-label"></span> <output id="adjustment-slider-value"></output></span>
+        <input id="adjustment-slider" type="range" />
       </label>
-      <div id="nudge-row" class="group" role="radiogroup" aria-label="Nudge of one corner">
-        <span>Nudge of one corner</span>
-        <div id="nudge-buttons"></div>
+      <div id="adjustment-button-row" class="group" role="radiogroup" aria-labelledby="adjustment-button-label">
+        <span id="adjustment-button-label"></span>
+        <div id="adjustment-buttons"></div>
       </div>
       <label id="magnetic-row" class="check"><input id="magnetic" type="checkbox" /> Magnetic force</label>
       <label id="electric-row" class="check"><input id="electric" type="checkbox" /> Electric force between charges</label>
@@ -129,20 +130,20 @@
     </aside>
 
     <aside id="readout">
-      <h2>Simulation</h2>
+      <h2 class="detail">Simulation</h2>
       <dl>
         <dt>Time</dt>
         <dd id="time"></dd>
-        <dt>Time rate</dt>
-        <dd id="rate"></dd>
-        <dt id="adjustment-label"></dt>
-        <dd id="adjustment-readout"></dd>
-        <dt>Kinetic</dt>
-        <dd id="kinetic"></dd>
-        <dt>Potential</dt>
-        <dd id="potential"></dd>
-        <dt>Total energy</dt>
-        <dd id="total"></dd>
+        <dt id="adjustment-label" class="parameter"></dt>
+        <dd id="adjustment-readout" class="parameter"></dd>
+        <dt class="detail">Time rate</dt>
+        <dd id="rate" class="detail"></dd>
+        <dt class="detail">Kinetic</dt>
+        <dd id="kinetic" class="detail"></dd>
+        <dt class="detail">Potential</dt>
+        <dd id="potential" class="detail"></dd>
+        <dt class="detail">Total energy</dt>
+        <dd id="total" class="detail"></dd>
       </dl>
     </aside>
 

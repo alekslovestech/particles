@@ -1,8 +1,9 @@
 import { Vector3 } from 'three';
+import type { Adjustment } from '../adjustment';
 import { ELECTRIC_SETTINGS, ELECTRIC_BUILDERS, type ElectricPresetName } from './electricPresets';
 import { MAGNETIC_SETTINGS, MAGNETIC_BUILDERS, type FieldSetting, type MagneticPresetName } from './magneticPresets';
 import type { Particle, PhysicsParams } from '../physics';
-import { PLAIN_ADJUSTMENTS, PLAIN_BUILDERS, PLAIN_PLAYBACK_SPEEDS, type Adjustment, type PlainPresetName } from './plainPresets';
+import { PLAIN_ADJUSTMENTS, PLAIN_BUILDERS, PLAIN_PLAYBACK_SPEEDS, type PlainPresetName } from './plainPresets';
 import { CONFIG } from './presetBase';
 
 export { CONFIG };
@@ -99,7 +100,7 @@ export function startPreset(name: PresetName, params: PhysicsParams, amount?: nu
   if (!adjustment) return particles;
 
   const value = amount ?? adjustment.variants[0];
-  if (adjustment.kind === 'launch') for (const p of particles) p.velocity.multiplyScalar(value);
+  if (adjustment.effect === 'scaleVelocities') for (const p of particles) p.velocity.multiplyScalar(value);
   else particles[0].position.x += value;
   return particles;
 }

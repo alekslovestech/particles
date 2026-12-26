@@ -1,5 +1,6 @@
 /** The charges-only presets: no external field, just the charges acting on each other. */
 import { Vector3 } from 'three';
+import { formatMultiple, formatPercent, type Adjustment } from '../adjustment';
 import { computeAccelerations, type Particle, type PhysicsParams } from '../physics';
 import { CONFIG, particle } from './presetBase';
 
@@ -12,21 +13,30 @@ export type PlainPresetName =
   | 'square'
   | 'tetrahedron';
 
-/**
- * Something that the user can change about how a preset starts, with the amounts to jump
- * between with the number keys, in the order to show them. The first is the preset as designed.
- * - launch scales every starting velocity. For the orbit, 1 is the speed that holds a circle.
- * - nudge moves the first charge along X by this much. For the square, 0 is perfectly balanced.
- */
-export interface Adjustment {
-  kind: 'launch' | 'nudge';
-  variants: readonly number[];
-}
-
-/** The adjustments of these presets. Presets listed here get a slider and the number keys. */
+/** The adjustments of these presets. Presets listed here get a control and the number keys. */
 export const PLAIN_ADJUSTMENTS: Partial<Record<PlainPresetName, Adjustment>> = {
-  orbit: { kind: 'launch', variants: [1, 0.7, 1.45] },
-  square: { kind: 'nudge', variants: [0, 0.01, 0.0001] },
+  // 1 is the speed that holds a circle.
+  orbit: {
+    control: 'slider',
+    min: 0,
+    max: 1.6,
+    step: 0.05,
+    label: 'Launch speed',
+    format: formatMultiple,
+    variants: [1, 0.7, 1.45],
+    effect: 'scaleVelocities',
+  },
+  // 0 is perfectly balanced. Each other amount is worth watching: the square breaks up at about
+  // t = 34 for the smallest and at about t = 11 for the largest.
+  square: {
+    control: 'buttons',
+    choices: [0, 0.0001, 0.01, 0.1],
+    label: 'One particle moved',
+    // Of its distance from the centre.
+    format: (amount) => formatPercent(amount, CONFIG.distance),
+    variants: [0, 0.01, 0.0001],
+    effect: 'moveFirst',
+  },
 };
 
 /** Playback speed that each of these presets starts with. Presets not listed start at CONFIG.speed. */

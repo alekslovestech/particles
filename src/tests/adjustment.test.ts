@@ -1,23 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmount, formatNudge, NUDGE_CHOICES } from '../adjustment';
-import { ADJUSTMENT_BY_PRESET } from '../presets';
+import { formatMultiple, formatPercent } from '../adjustment';
+import { ADJUSTMENT_BY_PRESET, CONFIG } from '../presets';
 
-describe('nudge buttons', () => {
-  it('start with none and rise from there', () => {
-    expect(NUDGE_CHOICES[0]).toBe(0);
-    expect([...NUDGE_CHOICES]).toEqual([...NUDGE_CHOICES].sort((a, b) => a - b));
+const adjustments = Object.values(ADJUSTMENT_BY_PRESET);
+
+describe('preset parameters', () => {
+  it('include every variant in the range or the buttons of their control', () => {
+    for (const adjustment of adjustments) {
+      for (const v of adjustment.variants) {
+        if (adjustment.control === 'buttons') expect(adjustment.choices).toContain(v);
+        else {
+          expect(v).toBeGreaterThanOrEqual(adjustment.min);
+          expect(v).toBeLessThanOrEqual(adjustment.max);
+        }
+      }
+    }
   });
 
-  it('include every nudge that a number key gives, so that its button lights up', () => {
-    for (const { kind, variants } of Object.values(ADJUSTMENT_BY_PRESET)) {
-      if (kind === 'nudge') for (const v of variants) expect(NUDGE_CHOICES).toContain(v);
+  it('start their buttons with the design and rise from there', () => {
+    for (const adjustment of adjustments) {
+      if (adjustment.control !== 'buttons') continue;
+      expect(adjustment.choices[0]).toBe(adjustment.variants[0]);
+      expect([...adjustment.choices]).toEqual([...adjustment.choices].sort((a, b) => a - b));
     }
   });
 
   it('are written plainly', () => {
-    expect(formatNudge(0)).toBe('none');
-    expect(NUDGE_CHOICES.map(formatNudge)).toEqual(['none', '0.0001', '0.01', '0.1']);
-    expect(formatAmount('launch', 1.25)).toBe('1.25×');
-    expect(formatAmount('nudge', 0)).toBe('none');
+    expect(formatMultiple(1.25)).toBe('1.25×');
+    expect([0, 0.0001, 0.01, 0.1].map((v) => formatPercent(v, CONFIG.distance))).toEqual(['0%', '0.005%', '0.5%', '5%']);
   });
 });

@@ -42,7 +42,7 @@ Two dropdowns: a category (charges only, electric field or magnetic field) and t
 - **1 positive, 1 negative, moving**: one positive and one negative charge circling each other. A Launch speed slider scales their starting speed, where 1 is the speed that holds a circle: below 1 they swing in on an ellipse, at 0 they fall straight in, above 1 they swing further out, and from about 1.4 they escape. Changing it restarts the run.
 - **3 charges** (the default): two positive charges and one negative, released at rest. The negative swings in towards the pair while the pair spreads apart, then they swap back, and no two charges get close.
 - **4 charges**: released with no velocity, the positive charges half as far out as the negative ones. By symmetry each charge stays on its own axis, and the two pairs take turns swinging in towards the centre.
-- **Spinning square**: alternating charges rotating as a symmetric square. Nudge buttons move one corner along X by none, 0.0001, 0.01 or 0.1; choosing one restarts the run. With no nudge it keeps its shape for a long time, but balanced does not mean stable: any offset grows exponentially, and even the rounding error of the computer breaks the square up at around 107 time units. A smaller nudge only delays the breakup: it comes at about 11 for 0.1, 18 for 0.01, 34 for 0.0001, and 107 for none, so a nudge a hundred times smaller takes about twice as long, and each factor of ten adds about 7 time units. Once it breaks, one charge is flung out.
+- **Spinning square**: alternating charges rotating as a symmetric square. The One particle moved buttons push one charge outward by 0%, 0.005%, 0.5% or 5% of its distance from the centre (0, 0.0001, 0.01 or 0.1 length units); choosing one restarts the run. With nothing moved it keeps its shape for a long time, but balanced does not mean stable: any offset grows exponentially, and even the rounding error of the computer breaks the square up at around 107 time units. A smaller move only delays the breakup: it comes at about 11 for 5%, 18 for 0.5%, 34 for 0.005%, and 107 for 0%, so a move a hundred times smaller takes about twice as long, and each factor of ten adds about 7 time units. Once it breaks, one charge is flung out.
 - **Tetrahedron**: released at rest from the corners of a regular tetrahedron.
 
 Electric field demos. The charges do not act on each other unless you switch the electric force between charges on (Dipole starts with it on).
@@ -65,8 +65,8 @@ Tetrahedron also draws a wireframe of its starting shape.
 
 ## Keys
 
-- H hides or shows the controls, for a clean recording. Space or Pause pauses and resumes. R restarts.
+- H hides or shows the controls, for a clean recording; the readout then shows only the time and the preset's parameter. Space or Pause pauses and resumes. R restarts.
 - PgUp / PgDn step to the previous / next preset, Home goes to the first. C, E and M go to the first preset of the charges-only, electric field and magnetic field category. Up / Down change the speed, except in a focused dropdown, where they move through its options.
-- 1, 2, 3 restart the preset, paused, at its first, second, third variant of its launch speed or nudge, where it has one: the orbit has launch speeds 1, 0.7 and 1.45, and the square has nudges 0, 0.01 and 0.0001. The Simulation readout shows the current one.
+- 1, 2, 3 restart the preset, paused, at its first, second, third variant of its parameter, where it has one: the orbit has launch speeds 1, 0.7 and 1.45, and the square moves one particle by 0%, 0.5% and 0.005%. The Simulation readout shows the current one.
 
 Constants are in `src/presets/presetBase.ts`. Charges-only presets are in `src/presets/plainPresets.ts`, magnetic ones in `src/presets/magneticPresets.ts`, electric field ones in `src/presets/electricPresets.ts`.

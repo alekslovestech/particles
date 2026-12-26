@@ -4,7 +4,7 @@ import { PARABOLA_TRAP } from './presets/electricPresets';
 import { ARROWS, type ArrowName } from './arrows';
 import { hasEscaped, kineticEnergy, oppositeChargesMeet, potentialEnergy, type Particle, type Trap } from './physics';
 import { advance, slowMotionRate } from './playback';
-import { formatAmount, formatNudge, NUDGE_CHOICES } from './adjustment';
+import type { Adjustment } from './adjustment';
 import { ADJUSTMENT_BY_PRESET, CONFIG, outline, ELECTRIC_SETTINGS_BY_PRESET, MAGNETIC_SETTINGS_BY_PRESET, PLAYBACK_SPEED_BY_PRESET, startPreset, type PresetName } from './presets';
 import { SceneView } from './scene';
 import { peakAcceleration, Sound, soundLevel } from './sound';
@@ -25,6 +25,7 @@ const slowMotionBox = element<HTMLInputElement>('slow-motion');
 const fieldSlider = element<HTMLInputElement>('field');
 const fieldAxisSelect = element<HTMLSelectElement>('field-axis');
 const fieldLinesBox = element<HTMLInputElement>('field-lines');
+const adjustmentSlider = element<HTMLInputElement>('adjustment-slider');
 const eFieldSlider = element<HTMLInputElement>('e-field');
 const eFieldAxisSelect = element<HTMLSelectElement>('e-field-axis');
 const eFieldLinesBox = element<HTMLInputElement>('e-field-lines');
@@ -81,7 +82,7 @@ for (const name of Object.keys(ARROWS) as ArrowName[]) {
 
 const params = { k: CONFIG.k, softening: CONFIG.softening, magneticField: new Vector3(), electricField: new Vector3(), trap: undefined as Trap | undefined };
 let speed = CONFIG.speed;
-/** The amount of the preset's adjustment (launch speed or nudge), for presets that have one. */
+/** The amount of the preset's parameter, for presets that have one. */
 let amount = 1;
 /** The k slider's value. params.k is 0 instead while the electric force is off. */
 let coulombK = CONFIG.k;
@@ -244,8 +245,8 @@ function updateReadout(): void {
   element('adjustment-label').hidden = !adjustment;
   element('adjustment-readout').hidden = !adjustment;
   if (adjustment) {
-    element('adjustment-label').textContent = adjustment.kind === 'launch' ? 'Launch speed' : 'Nudge';
-    element('adjustment-readout').textContent = formatAmount(adjustment.kind, amount);
+    element('adjustment-label').textContent = adjustment.label;
+    element('adjustment-readout').textContent = adjustment.format(amount);
   }
   element('kinetic').textContent = kinetic.toFixed(4);
   element('potential').textContent = potential.toFixed(4);
@@ -298,9 +299,8 @@ function choosePreset(): void {
   applyField();
   arrowsBox.checked = true;
   const adjustment = ADJUSTMENT_BY_PRESET[preset];
-  element('launch-row').hidden = adjustment?.kind !== 'launch';
-  element('nudge-row').hidden = adjustment?.kind !== 'nudge';
-  if (adjustment) showAmount(adjustment.kind, adjustment.variants[0]);
+  showControl(adjustment);
+  if (adjustment) showAmount(adjustment, adjustment.variants[0]);
   const speedSlider = element<HTMLInputElement>('speed');
   speedSlider.value = String(PLAYBACK_SPEED_BY_PRESET[preset] ?? CONFIG.speed);
   // Setting the value from code fires no event, so send the one that applies it.
@@ -325,28 +325,45 @@ bindSlider('speed', CONFIG.speed, (v) => {
   speed = v;
   updateReadout(); // the time rate changes, also while paused
 });
-// A different launch speed or nudge is a different run.
-bindSlider('launch', 1, (v) => {
-  amount = v;
-  reset();
-});
+/** The buttons of the current preset's parameter, with the amount that each one gives. */
+let choiceButtons: { button: HTMLButtonElement; choice: number }[] = [];
 
-/** One button for each nudge. The chosen one is lit, as in a set of radio buttons. */
-const nudgeButtons: HTMLButtonElement[] = [];
-for (const nudge of NUDGE_CHOICES) {
+function choiceButton(adjustment: Adjustment, choice: number): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.role = 'radio';
-  button.textContent = formatNudge(nudge);
+  button.textContent = adjustment.format(choice);
   // A clicked button would keep the focus, and Space would press it again.
   button.addEventListener('mousedown', (event) => event.preventDefault());
   button.addEventListener('click', () => {
-    showAmount('nudge', nudge);
+    showAmount(adjustment, choice);
     reset();
   });
-  nudgeButtons.push(button);
+  return button;
 }
-element('nudge-buttons').append(...nudgeButtons);
+
+/** Build the slider or the buttons for a preset's parameter, or hide both if it has none. */
+function showControl(adjustment: Adjustment | undefined): void {
+  element('adjustment-slider-row').hidden = adjustment?.control !== 'slider';
+  element('adjustment-button-row').hidden = adjustment?.control !== 'buttons';
+  choiceButtons = [];
+  if (adjustment?.control === 'slider') {
+    element('adjustment-slider-label').textContent = adjustment.label;
+    adjustmentSlider.min = String(adjustment.min);
+    adjustmentSlider.max = String(adjustment.max);
+    adjustmentSlider.step = String(adjustment.step);
+  } else if (adjustment) {
+    element('adjustment-button-label').textContent = adjustment.label;
+    choiceButtons = adjustment.choices.map((choice) => ({ button: choiceButton(adjustment, choice), choice }));
+  }
+  element('adjustment-buttons').replaceChildren(...choiceButtons.map(({ button }) => button));
+}
+
+// A different amount of the parameter is a different run.
+adjustmentSlider.addEventListener('input', () => {
+  showAmount(ADJUSTMENT_BY_PRESET[presetSelect.value as PresetName]!, Number(adjustmentSlider.value));
+  reset();
+});
 // k and softening change the energy of the system, so they restart the run.
 bindSlider('k', CONFIG.k, (v) => {
   coulombK = v;
@@ -394,20 +411,20 @@ function goToCategory(label: string): void {
   setRunning(false);
 }
 
-/** Set the amount of the preset's adjustment, and the slider that shows it. */
-function showAmount(kind: 'launch' | 'nudge', value: number): void {
+/** Set the amount of the preset's parameter, and the control that shows it. */
+function showAmount(adjustment: Adjustment, value: number): void {
   amount = value;
-  if (kind === 'launch') {
-    element<HTMLInputElement>('launch').value = String(value);
-    element('launch-value').textContent = String(value);
+  if (adjustment.control === 'slider') {
+    adjustmentSlider.value = String(value);
+    element('adjustment-slider-value').textContent = adjustment.format(value);
   } else {
-    nudgeButtons.forEach((button, i) => (button.ariaChecked = String(NUDGE_CHOICES[i] === value)));
+    for (const { button, choice } of choiceButtons) button.ariaChecked = String(choice === value);
   }
 }
 
-/** Start the preset again, paused, at one of the variants of its adjustment. */
-function chooseVariant(kind: 'launch' | 'nudge', value: number): void {
-  showAmount(kind, value);
+/** Start the preset again, paused, at one of the variants of its parameter. */
+function chooseVariant(adjustment: Adjustment, value: number): void {
+  showAmount(adjustment, value);
   reset();
   setRunning(false);
 }
@@ -424,7 +441,7 @@ function stepSpeed(direction: -1 | 1): void {
 // H hides the controls (but not Play / Pause or the readout), for a clean recording.
 // R restarts the run. C / E / M go to the charges-only / electric / magnetic presets. PgUp / PgDn step to the previous / next preset, Home goes to the first.
 // Space or Pause pauses and resumes. Up / Down change the speed.
-// 1, 2, 3... restart the preset, paused, at its first, second, third... launch speed or nudge.
+// 1, 2, 3... restart the preset, paused, at the first, second, third... variant of its parameter.
 window.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const typing = event.target instanceof HTMLElement && event.target.matches('input[type="text"], select');
@@ -486,7 +503,7 @@ window.addEventListener('keydown', (event) => {
       if (typing || !/^[1-9]$/.test(key)) return;
       const adjustment = ADJUSTMENT_BY_PRESET[presetSelect.value as PresetName];
       const value = adjustment?.variants[Number(key) - 1];
-      if (adjustment && value !== undefined) chooseVariant(adjustment.kind, value);
+      if (adjustment && value !== undefined) chooseVariant(adjustment, value);
     }
   }
 });

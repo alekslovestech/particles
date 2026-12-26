@@ -1,18 +1,35 @@
-/** How the adjustments of a preset's start are shown. */
-import type { Adjustment } from './presets';
-
 /**
- * The nudges that have a button, in order. Each is one that is worth watching: the square breaks
- * up at about t = 34 for the smallest and at about t = 11 for the largest. A nudge much smaller
- * only takes longer to break, and it is the same story.
+ * Something that the user can change about how a preset starts. A preset that has one
+ * describes it here, and the page builds its control and its readout from that.
  */
-export const NUDGE_CHOICES: readonly number[] = [0, 0.0001, 0.01, 0.1];
-
-/** "none", or the nudge as a decimal: 0.0001, 0.01 and 0.1 are all written out by String. */
-export function formatNudge(nudge: number): string {
-  return nudge === 0 ? 'none' : String(nudge);
+interface Parameter {
+  /** What the control and the readout are called. */
+  label: string;
+  /** How an amount is written. */
+  format: (amount: number) => string;
+  /**
+   * The amounts that the number keys jump between, in the order of the keys. The first is
+   * the preset as designed.
+   */
+  variants: readonly number[];
+  /** What an amount does to the start: scale every velocity, or move the first charge along X. */
+  effect: 'scaleVelocities' | 'moveFirst';
 }
 
-export function formatAmount(kind: Adjustment['kind'], amount: number): string {
-  return kind === 'launch' ? `${amount.toFixed(2)}×` : formatNudge(amount);
+/** A slider over a range, or one button for each of a few amounts. */
+export type Adjustment = Parameter &
+  (
+    | { control: 'slider'; min: number; max: number; step: number }
+    | { control: 'buttons'; choices: readonly number[] }
+  );
+
+/** A multiple of the designed amount, such as 1.45×. */
+export function formatMultiple(amount: number): string {
+  return `${amount.toFixed(2)}×`;
+}
+
+/** An amount as a percentage of a whole, such as 0.005%. */
+export function formatPercent(amount: number, whole: number): string {
+  // Rounded so that binary fractions do not show as 0.005000000000000001.
+  return `${Number(((100 * amount) / whole).toPrecision(3))}%`;
 }

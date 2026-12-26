@@ -116,18 +116,18 @@ label.check {
   align-items: center;
 }
 
-/* The nudges, two rows of two. The chosen one is lit. */
-#nudge-buttons {
+/* The buttons of a preset's parameter, two to a row. The chosen one is lit. */
+#adjustment-buttons {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 6px;
 }
 
-#nudge-buttons button {
+#adjustment-buttons button {
   padding: 3px 0;
 }
 
-#nudge-buttons button[aria-checked='true'] {
+#adjustment-buttons button[aria-checked='true'] {
   border-color: #4f9dff;
   background: rgb(79 157 255 / 0.25);
 }
@@ -157,6 +157,34 @@ dd {
 p {
   margin: 0;
   color: #8b93a7;
+}
+
+/* The preset's parameter stands out, as it is what differs from one run to the next. */
+.parameter {
+  grid-column: 1 / -1;
+  color: #ffd166;
+  font-weight: 700;
+}
+
+dt.parameter {
+  margin-top: 4px;
+  font-size: 15px;
+}
+
+dd.parameter {
+  font-size: 26px;
+  line-height: 1.1;
+  text-align: left;
+}
+
+dt.parameter[hidden],
+dd.parameter[hidden] {
+  display: none;
+}
+
+/* A recording shows only the time and the parameter. */
+body.clean #readout .detail {
+  display: none;
 }
 
 #notice {

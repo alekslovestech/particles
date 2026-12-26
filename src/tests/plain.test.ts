@@ -236,8 +236,8 @@ describe('launch speed of the orbit', () => {
   const apart = (particles: Particle[]) => particles[0].position.distanceTo(particles[1].position);
 
   it('lists the design first, and no negative amount', () => {
-    for (const { kind, variants } of Object.values(ADJUSTMENT_BY_PRESET)) {
-      expect(variants[0]).toBe(kind === 'launch' ? 1 : 0);
+    for (const { effect, variants } of Object.values(ADJUSTMENT_BY_PRESET)) {
+      expect(variants[0]).toBe(effect === 'scaleVelocities' ? 1 : 0);
       for (const v of variants) expect(v).toBeGreaterThanOrEqual(0);
     }
   });
