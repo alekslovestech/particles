@@ -5,6 +5,7 @@ import { ARROWS, type ArrowName } from './arrows';
 import { hasEscaped, kineticEnergy, oppositeChargesMeet, potentialEnergy, type Particle, type Trap } from './physics';
 import { advance, slowMotionRate } from './playback';
 import type { Adjustment } from './adjustment';
+import type { Capture } from './capture';
 import { ADJUSTMENT_BY_PRESET, CONFIG, outline, ELECTRIC_SETTINGS_BY_PRESET, MAGNETIC_SETTINGS_BY_PRESET, PLAYBACK_SPEED_BY_PRESET, startPreset, type PresetName } from './presets';
 import { SceneView } from './scene';
 import { peakAcceleration, Sound, soundLevel } from './sound';
@@ -555,7 +556,12 @@ function frame(now: number): void {
   // Capped so that returning to a background tab does not trigger a huge catch-up.
   const elapsed = Math.min(Math.max(now - last, 0) / 1000, 0.05);
   last = now;
+  step(elapsed);
+  requestAnimationFrame(frame);
+}
 
+/** Advance the run by `elapsed` real seconds and draw it. */
+function step(elapsed: number): void {
   if (running) {
     const options = { dt: CONFIG.dt, speed, slowMotion: slowMotion() };
     let collided = false;
@@ -578,11 +584,32 @@ function frame(now: number): void {
   // Silent while paused or switched off.
   sound.play(running && soundBox.checked ? soundLevel(peakAcceleration(particles, params)) : 0);
   view.render();
-  requestAnimationFrame(frame);
 }
+
+/** Lets the video renderer drive the page. See capture.ts. */
+const capture: Capture = {
+  load(preset, value) {
+    categorySelect.value = [...menu].find(([, options]) => options.some((o) => o.value === preset))![0];
+    showCategory();
+    presetSelect.value = preset;
+    choosePreset();
+    const adjustment = ADJUSTMENT_BY_PRESET[preset];
+    if (adjustment && value !== undefined) {
+      showAmount(adjustment, value);
+      reset();
+    }
+    hiddenMode = true;
+    document.body.classList.add('clean');
+    setRunning(true);
+  },
+  step,
+  status: () => ({ time, escaped: escaped.filter(Boolean).length, stopped }),
+};
 
 view.setTrailsVisible(trailsBox.checked);
 view.setFieldVisible(fieldLinesBox.checked);
 view.setElectricFieldVisible(eFieldLinesBox.checked);
 choosePreset();
-requestAnimationFrame(frame);
+// With ?capture the renderer moves time itself.
+if (new URLSearchParams(location.search).has('capture')) window.capture = capture;
+else requestAnimationFrame(frame);

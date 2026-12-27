@@ -63,6 +63,16 @@ Magnetic field demos, each showing one idea. The charges do not act on each othe
 
 Tetrahedron also draws a wireframe of its starting shape.
 
+## Videos
+
+Vertical videos are rendered from the app itself, frame by frame, so they look the same on every render. Each video is one file in `video/specs/`: the preset, and a list of shots with their parameter, length and spoken lines. The spoken lines are not drawn; they go to an `.srt` file.
+
+- `yarn video:probe square 0.0001` prints at which second of video charges escape and the run ends, for timing a script.
+- `yarn video square --draft` makes a quick 540×960 rough cut.
+- `yarn video square` makes the final 1080×1920, 30 fps video.
+
+The output goes to `video/out/`. Rendering uses the installed Chrome; set `CHROME_PATH` if it is not in the usual Windows place. `yarn test` checks every spec against the presets.
+
 ## Keys
 
 - H hides or shows the controls, for a clean recording; the readout then shows only the time and the preset's parameter. Space or Pause pauses and resumes. R restarts.
