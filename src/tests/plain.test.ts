@@ -1,16 +1,16 @@
 import { Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { computeAccelerations, escapeSpeed, hasEscaped, oppositeChargesMeet, type Particle } from '../physics';
-import { ELECTRIC_PRESETS } from '../presets/electricPresets';
-import { MAGNETIC_PRESETS } from '../presets/magneticPresets';
+import { computeAccelerations, escapeSpeed, hasEscaped, oppositeChargesMeet, step, type Particle } from '../physics';
+import { ELECTRIC_BUILDERS } from '../presets/electricPresets';
+import { MAGNETIC_BUILDERS } from '../presets/magneticPresets';
 import { expectConservation, params, run } from './testHelpers';
-import { hasLaunchControl, outline, PRESET_LAUNCH_VARIANTS, PRESETS, startPreset, type PresetName } from '../presets';
+import { ADJUSTMENT_BY_PRESET, CONFIG, outline, PRESET_BUILDERS, startPreset, type PresetName } from '../presets';
 
 // The long runs take many small steps.
 vi.setConfig({ testTimeout: 60_000 });
 
-const plain = (Object.keys(PRESETS) as PresetName[]).filter(
-  (name) => !(name in ELECTRIC_PRESETS) && !(name in MAGNETIC_PRESETS),
+const plain = (Object.keys(PRESET_BUILDERS) as PresetName[]).filter(
+  (name) => !(name in ELECTRIC_BUILDERS) && !(name in MAGNETIC_BUILDERS),
 );
 
 function pair(q1: number, q2: number): Particle[] {
@@ -46,7 +46,7 @@ describe('forces', () => {
   });
 
   it('are equal and opposite, summing to zero', () => {
-    const acc = computeAccelerations(PRESETS.oscillating4(params), params);
+    const acc = computeAccelerations(PRESET_BUILDERS.oscillating4(params), params);
     const sum = acc.reduce((s, a) => s.add(a), new Vector3());
     for (const component of sum) expect(component).toBeCloseTo(0, 12);
   });
@@ -58,9 +58,13 @@ describe('forces', () => {
   });
 });
 
-describe.each(['orbit', 'square', 'squareNudged'] as const)('preset "%s"', (name) => {
+describe.each([
+  ['orbit', 1],
+  ['square', 0],
+  ['square', 0.01],
+] as const)('preset "%s" with adjustment %s', (name, amount) => {
   it('turns as a rigid shape at first', () => {
-    const particles = PRESETS[name](params);
+    const particles = startPreset(name, params, amount);
     const radius = particles[1].position.length();
     run(particles, 5, () => {
       for (const p of particles) expect(p.position.length()).toBeCloseTo(radius, 1);
@@ -73,7 +77,7 @@ describe('outline', () => {
     ['tetrahedron', 6],
     ['oscillating4', 0],
   ] as const)('of "%s" has %i edges of equal length', (name, count) => {
-    const edges = outline(name, PRESETS[name](params));
+    const edges = outline(name, PRESET_BUILDERS[name](params));
     expect(edges).toHaveLength(count);
     const lengths = edges.map(([a, b]) => a.distanceTo(b));
     for (const length of lengths) expect(length).toBeCloseTo(lengths[0], 12);
@@ -82,7 +86,7 @@ describe('outline', () => {
 
 describe('preset "oscillating4"', () => {
   it('keeps each pair on its axis, taking turns on the inside', () => {
-    const particles = PRESETS.oscillating4(params);
+    const particles = PRESET_BUILDERS.oscillating4(params);
     let positivesInside = true;
     let swaps = 0;
     run(particles, 30, () => {
@@ -103,7 +107,7 @@ describe('preset "oscillating4"', () => {
 
 describe('preset "oscillating3"', () => {
   it('has the negative and the pair trade places without any two charges coming close', () => {
-    const particles = PRESETS.oscillating3(params);
+    const particles = PRESET_BUILDERS.oscillating3(params);
     const [p1, p2, n] = particles.map((p) => p.position);
     let pairWider = true;
     let swaps = 0;
@@ -123,7 +127,7 @@ describe('preset "oscillating3"', () => {
 
 describe('preset "repel"', () => {
   it('pushes the charges apart for good, towards a steady speed', () => {
-    const particles = PRESETS.repel(params);
+    const particles = PRESET_BUILDERS.repel(params);
     let gap = particles[0].position.distanceTo(particles[1].position);
     run(particles, 30, () => {
       const next = particles[0].position.distanceTo(particles[1].position);
@@ -138,7 +142,7 @@ describe('preset "repel"', () => {
 
 describe('preset "attract"', () => {
   it('brings the charges together along the line joining them, until they meet', () => {
-    const particles = PRESETS.attract(params);
+    const particles = PRESET_BUILDERS.attract(params);
     expect(oppositeChargesMeet(particles, params.softening)).toBe(false);
     let met = false;
     run(particles, 30, () => {
@@ -149,15 +153,15 @@ describe('preset "attract"', () => {
   });
 
   it('is not a meeting for charges of the same sign, or too far apart', () => {
-    expect(oppositeChargesMeet(PRESETS.repel(params), 10)).toBe(false);
-    expect(oppositeChargesMeet(PRESETS.attract(params), 1.9)).toBe(false);
-    expect(oppositeChargesMeet(PRESETS.attract(params), 2.1)).toBe(true);
+    expect(oppositeChargesMeet(PRESET_BUILDERS.repel(params), 10)).toBe(false);
+    expect(oppositeChargesMeet(PRESET_BUILDERS.attract(params), 1.9)).toBe(false);
+    expect(oppositeChargesMeet(PRESET_BUILDERS.attract(params), 2.1)).toBe(true);
   });
 });
 
 describe('escape', () => {
   it('is reported for charges that fly apart for good, with the speed they settle at', () => {
-    const particles = PRESETS.repel(params);
+    const particles = PRESET_BUILDERS.repel(params);
     expect(particles.some((_, i) => hasEscaped(particles, i, params))).toBe(false);
     const predicted = escapeSpeed(particles, 0, params);
     // The softening trims the starting energy a little, so this is just under sqrt(k / 2).
@@ -168,14 +172,14 @@ describe('escape', () => {
   });
 
   it.each(['oscillating3', 'oscillating4', 'attract', 'orbit'] as const)('is never reported for "%s"', (name) => {
-    const particles = PRESETS[name](params);
+    const particles = PRESET_BUILDERS[name](params);
     run(particles, 30, () => {
       expect(particles.some((_, i) => hasEscaped(particles, i, params))).toBe(false);
     });
   });
 
   it('needs the charge to be moving outward', () => {
-    const particles = PRESETS.repel(params);
+    const particles = PRESET_BUILDERS.repel(params);
     particles[0].position.set(-50, 0, 0);
     particles[0].velocity.set(5, 0, 0);
     expect(hasEscaped(particles, 0, params)).toBe(false);
@@ -191,33 +195,59 @@ describe('spinning square', () => {
   };
 
   it('stays a rigid square for as long as it is perfectly balanced', () => {
-    const particles = PRESETS.square(params);
+    const particles = PRESET_BUILDERS.square(params);
     run(particles, 60, () => expect(spread(particles)).toBeLessThan(0.01));
   });
 
   it('breaks up once a corner is nudged', () => {
-    const particles = PRESETS.squareNudged(params);
+    const particles = startPreset('square', params, 0.01);
     run(particles, 30);
     expect(spread(particles)).toBeGreaterThan(1);
+  });
+
+  it('is the balanced square when the nudge is 0, and moves only the first charge otherwise', () => {
+    const design = PRESET_BUILDERS.square(params);
+    const same = startPreset('square', params, 0);
+    const nudged = startPreset('square', params, 0.01);
+    design.forEach((p, i) => {
+      expect(same[i].position.distanceTo(p.position)).toBe(0);
+      expect(nudged[i].velocity.distanceTo(p.velocity)).toBe(0);
+      expect(nudged[i].position.distanceTo(p.position)).toBeCloseTo(i === 0 ? 0.01 : 0, 12);
+    });
+  });
+
+  it('breaks later for a smaller nudge, but still breaks', () => {
+    const timeToBreak = (nudge: number) => {
+      const particles = startPreset('square', params, nudge);
+      for (let t = 0; t < 150; t += CONFIG.dt) {
+        step(particles, CONFIG.dt, params);
+        if (spread(particles) > 0.5) return t;
+      }
+      return Infinity;
+    };
+    const big = timeToBreak(0.01);
+    const small = timeToBreak(0.0001);
+    expect(big).toBeLessThan(small);
+    expect(small).toBeLessThan(150);
   });
 });
 
 describe('launch speed of the orbit', () => {
   const apart = (particles: Particle[]) => particles[0].position.distanceTo(particles[1].position);
 
-  it('has variants only where it is offered, none of them negative', () => {
-    for (const [name, variants] of Object.entries(PRESET_LAUNCH_VARIANTS)) {
-      expect(hasLaunchControl(name as PresetName)).toBe(true);
+  it('lists the design first, and no negative amount', () => {
+    for (const { effect, variants } of Object.values(ADJUSTMENT_BY_PRESET)) {
+      expect(variants[0]).toBe(effect === 'scaleVelocities' ? 1 : 0);
       for (const v of variants) expect(v).toBeGreaterThanOrEqual(0);
     }
   });
 
-  it('is offered for the orbit only among the plain presets', () => {
-    expect(plain.filter(hasLaunchControl)).toEqual(['orbit']);
+  it('is offered for the orbit and the square only among the plain presets', () => {
+    expect(plain.filter((name) => name in ADJUSTMENT_BY_PRESET)).toEqual(['orbit', 'square']);
   });
 
   it('at 1 is the circular orbit, and scales the velocities otherwise', () => {
-    const design = PRESETS.orbit(params);
+    const design = PRESET_BUILDERS.orbit(params);
     const same = startPreset('orbit', params, 1);
     const half = startPreset('orbit', params, 0.5);
     design.forEach((p, i) => {
@@ -227,7 +257,7 @@ describe('launch speed of the orbit', () => {
   });
 
   it('leaves presets without the control alone', () => {
-    const design = PRESETS.repel(params);
+    const design = PRESET_BUILDERS.repel(params);
     expect(startPreset('repel', params, 0.5).map((p) => p.velocity.length())).toEqual(design.map((p) => p.velocity.length()));
   });
 

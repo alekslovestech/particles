@@ -1,33 +1,71 @@
 import { Vector3 } from 'three';
-import { ELECTRIC_FIELDS, ELECTRIC_PRESETS, type ElectricPresetName } from './electricPresets';
-import { MAGNETIC_FIELDS, MAGNETIC_PRESETS, type FieldSetting, type MagneticPresetName } from './magneticPresets';
+import type { Adjustment } from '../adjustment';
+import { ELECTRIC_SETTINGS, ELECTRIC_BUILDERS, type ElectricPresetName } from './electricPresets';
+import { MAGNETIC_SETTINGS, MAGNETIC_BUILDERS, type FieldSetting, type MagneticPresetName } from './magneticPresets';
 import type { Particle, PhysicsParams } from '../physics';
-import { LAUNCH_SCALED, LAUNCH_VARIANTS, PLAIN_PRESETS, PLAIN_SPEEDS, type PlainPresetName } from './plainPresets';
+import { PLAIN_ADJUSTMENTS, PLAIN_BUILDERS, PLAIN_PLAYBACK_SPEEDS, type PlainPresetName } from './plainPresets';
 import { CONFIG } from './presetBase';
 
 export { CONFIG };
+export type { Adjustment };
 
 export type PresetName = PlainPresetName | MagneticPresetName | ElectricPresetName;
 
-/** Whether the user may scale the starting velocities of a preset. */
-export function hasLaunchControl(name: PresetName): boolean {
-  return (LAUNCH_SCALED as ReadonlySet<PresetName>).has(name);
-}
-
-/** Launch speeds that the number keys jump between, for presets that have a launch control. */
-export const PRESET_LAUNCH_VARIANTS: Partial<Record<PresetName, readonly number[]>> = LAUNCH_VARIANTS;
+/** What the user can change about how a preset starts. Presets not listed have nothing. */
+export const ADJUSTMENT_BY_PRESET: Partial<Record<PresetName, Adjustment>> = PLAIN_ADJUSTMENTS;
 
 /** Playback speed that a preset starts with. Presets not listed start at CONFIG.speed. */
-export const PRESET_SPEEDS: Partial<Record<PresetName, number>> = PLAIN_SPEEDS;
+export const PLAYBACK_SPEED_BY_PRESET: Partial<Record<PresetName, number>> = PLAIN_PLAYBACK_SPEEDS;
 
 /** Electric field that a preset starts with. Presets not listed have none. */
-export const PRESET_ELECTRIC_FIELDS: Partial<Record<PresetName, FieldSetting>> = ELECTRIC_FIELDS;
+export const ELECTRIC_SETTINGS_BY_PRESET: Partial<Record<PresetName, FieldSetting>> = ELECTRIC_SETTINGS;
 
 /** Magnetic field that a preset starts with. Presets not listed have none. */
-export const PRESET_FIELDS: Partial<Record<PresetName, FieldSetting>> = MAGNETIC_FIELDS;
+export const MAGNETIC_SETTINGS_BY_PRESET: Partial<Record<PresetName, FieldSetting>> = MAGNETIC_SETTINGS;
+
+/**
+ * The tree's horizontal planes: charges at about the same height are joined into a ring, in the order that they
+ * go around the vertical axis. The negative charges, the star and the skirts, are also joined down the edges
+ * of the tree, each to the charge above it that is nearest around the axis. The trunk, a positive charge alone
+ * at its height, is joined to nothing.
+ */
+function xmasOutline(particles: Particle[]): [Vector3, Vector3][] {
+  const sameHeight = 0.05;
+  const levels: Particle[][] = [];
+  for (const p of [...particles].sort((a, b) => b.position.y - a.position.y)) {
+    const level = levels.find((l) => Math.abs(l[0].position.y - p.position.y) < sameHeight);
+    if (level) level.push(p);
+    else levels.push([p]);
+  }
+
+  const edge = (a: Particle, b: Particle): [Vector3, Vector3] => [a.position.clone(), b.position.clone()];
+  const turn = (p: Particle) => Math.atan2(p.position.z, p.position.x);
+  const apart = (a: Particle, b: Particle) => {
+    const difference = Math.abs(turn(a) - turn(b)) % (2 * Math.PI);
+    return Math.min(difference, 2 * Math.PI - difference);
+  };
+
+  const edges: [Vector3, Vector3][] = [];
+  for (const ring of levels.filter((l) => l.length > 1)) {
+    ring.sort((a, b) => turn(a) - turn(b));
+    ring.forEach((p, i) => {
+      if (ring.length > 2 || i === 0) edges.push(edge(p, ring[(i + 1) % ring.length]));
+    });
+  }
+
+  const edgeLevels = levels.filter((l) => l[0].charge < 0);
+  edgeLevels.slice(1).forEach((lower, i) => {
+    const upper = edgeLevels[i];
+    for (const p of lower) {
+      edges.push(edge(p, upper.reduce((best, q) => (apart(p, q) < apart(p, best) ? q : best))));
+    }
+  });
+  return edges;
+}
 
 /** Edges of the starting shape, for presets that have one worth drawing. */
 export function outline(name: PresetName, particles: Particle[]): [Vector3, Vector3][] {
+  if (name === 'xmas') return xmasOutline(particles);
   if (name !== 'tetrahedron') return [];
 
   const distance = (a: Particle, b: Particle) => a.position.distanceTo(b.position);
@@ -46,18 +84,23 @@ export function outline(name: PresetName, particles: Particle[]): [Vector3, Vect
 }
 
 /** Presets get the current constants, so that orbital speeds can match them. */
-export const PRESETS: Record<PresetName, (params: PhysicsParams) => Particle[]> = {
-  ...PLAIN_PRESETS,
-  ...MAGNETIC_PRESETS,
-  ...ELECTRIC_PRESETS,
+export const PRESET_BUILDERS: Record<PresetName, (params: PhysicsParams) => Particle[]> = {
+  ...PLAIN_BUILDERS,
+  ...MAGNETIC_BUILDERS,
+  ...ELECTRIC_BUILDERS,
 };
 
 /**
- * The particles of a preset as it starts. `launch` scales every starting velocity, for
- * the presets that offer it: 1 is the design, 0 starts from rest.
+ * The particles of a preset as it starts. `amount` is for the presets that have an
+ * adjustment, and defaults to its first variant, the preset as designed.
  */
-export function startPreset(name: PresetName, params: PhysicsParams, launch = 1): Particle[] {
-  const particles = PRESETS[name](params);
-  if (hasLaunchControl(name)) for (const p of particles) p.velocity.multiplyScalar(launch);
+export function startPreset(name: PresetName, params: PhysicsParams, amount?: number): Particle[] {
+  const particles = PRESET_BUILDERS[name](params);
+  const adjustment = ADJUSTMENT_BY_PRESET[name];
+  if (!adjustment) return particles;
+
+  const value = amount ?? adjustment.variants[0];
+  if (adjustment.effect === 'scaleVelocities') for (const p of particles) p.velocity.multiplyScalar(value);
+  else particles[0].position.x += value;
   return particles;
 }

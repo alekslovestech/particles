@@ -4,7 +4,9 @@ import { PARABOLA_TRAP } from './presets/electricPresets';
 import { ARROWS, type ArrowName } from './arrows';
 import { hasEscaped, kineticEnergy, oppositeChargesMeet, potentialEnergy, type Particle, type Trap } from './physics';
 import { advance, slowMotionRate } from './playback';
-import { CONFIG, outline, PRESET_ELECTRIC_FIELDS, PRESET_FIELDS, PRESET_LAUNCH_VARIANTS, PRESET_SPEEDS, hasLaunchControl, startPreset, type PresetName } from './presets';
+import type { Adjustment } from './adjustment';
+import type { Capture } from './capture';
+import { ADJUSTMENT_BY_PRESET, CONFIG, outline, ELECTRIC_SETTINGS_BY_PRESET, MAGNETIC_SETTINGS_BY_PRESET, PLAYBACK_SPEED_BY_PRESET, startPreset, type PresetName } from './presets';
 import { SceneView } from './scene';
 import { peakAcceleration, Sound, soundLevel } from './sound';
 
@@ -24,6 +26,7 @@ const slowMotionBox = element<HTMLInputElement>('slow-motion');
 const fieldSlider = element<HTMLInputElement>('field');
 const fieldAxisSelect = element<HTMLSelectElement>('field-axis');
 const fieldLinesBox = element<HTMLInputElement>('field-lines');
+const adjustmentSlider = element<HTMLInputElement>('adjustment-slider');
 const eFieldSlider = element<HTMLInputElement>('e-field');
 const eFieldAxisSelect = element<HTMLSelectElement>('e-field-axis');
 const eFieldLinesBox = element<HTMLInputElement>('e-field-lines');
@@ -80,8 +83,8 @@ for (const name of Object.keys(ARROWS) as ArrowName[]) {
 
 const params = { k: CONFIG.k, softening: CONFIG.softening, magneticField: new Vector3(), electricField: new Vector3(), trap: undefined as Trap | undefined };
 let speed = CONFIG.speed;
-/** How much the starting velocities are scaled, for presets that offer it. 1 is the design. */
-let launch = 1;
+/** The amount of the preset's parameter, for presets that have one. */
+let amount = 1;
 /** The k slider's value. params.k is 0 instead while the electric force is off. */
 let coulombK = CONFIG.k;
 let running = true;
@@ -98,7 +101,7 @@ let pending = 0;
 
 /** Field demos are those with an external field; their charges need not interact. */
 function isDemo(preset: PresetName): boolean {
-  return !!(PRESET_FIELDS[preset] || PRESET_ELECTRIC_FIELDS[preset]);
+  return !!(MAGNETIC_SETTINGS_BY_PRESET[preset] || ELECTRIC_SETTINGS_BY_PRESET[preset]);
 }
 
 /** Switch the electric force as the preset asks, and show the controls that go with it. */
@@ -120,7 +123,7 @@ function applyElectric(): void {
 function availableArrows(preset: PresetName): ArrowName[] {
   const forces: ArrowName[] = [];
   if (magneticBox.checked) forces.push('magnetic');
-  if (PRESET_ELECTRIC_FIELDS[preset]) forces.push('field');
+  if (ELECTRIC_SETTINGS_BY_PRESET[preset]) forces.push('field');
   if (params.k !== 0) forces.push('charges');
   return ['velocity', ...forces, ...(isDemo(preset) || forces.length > 1 ? (['net'] as const) : [])];
 }
@@ -205,7 +208,7 @@ function checkEscapes(): void {
 
 function reset(): void {
   const preset = presetSelect.value as PresetName;
-  particles = startPreset(preset, params, launch);
+  particles = startPreset(preset, params, amount);
   element('electric-row').hidden = !isDemo(preset) || particles.length < 2;
   // A field demo with only one charge lets the user choose its sign.
   const signOption = isDemo(preset) && particles.length === 1 && !params.trap;
@@ -225,6 +228,7 @@ function reset(): void {
   view.setParticles(particles);
   view.resetZoom();
   view.setOutline(outline(preset, particles));
+  view.setAxesVisible(preset !== 'xmas'); // the tree is drawn with its own horizontal planes
   view.update(particles, params);
   updateReadout();
 }
@@ -237,11 +241,14 @@ function updateReadout(): void {
   // How fast the run is being watched: the chosen speed, times any slow motion.
   const rate = speed * (slowMotion() ? slowMotionRate(particles) : 1);
   element('rate').textContent = `${rate.toFixed(2)}×`;
-  // Only for presets that have a launch speed.
-  const hasLaunch = hasLaunchControl(presetSelect.value as PresetName);
-  element('launch-label').hidden = !hasLaunch;
-  element('launch-readout').hidden = !hasLaunch;
-  element('launch-readout').textContent = `${launch.toFixed(2)}×`;
+  // Only for presets that have an adjustment.
+  const adjustment = ADJUSTMENT_BY_PRESET[presetSelect.value as PresetName];
+  element('adjustment-label').hidden = !adjustment;
+  element('adjustment-readout').hidden = !adjustment;
+  if (adjustment) {
+    element('adjustment-label').textContent = adjustment.label;
+    element('adjustment-readout').textContent = adjustment.format(amount);
+  }
   element('kinetic').textContent = kinetic.toFixed(4);
   element('potential').textContent = potential.toFixed(4);
   element('total').textContent = total.toFixed(4);
@@ -272,9 +279,9 @@ function applyField(): void {
 function choosePreset(): void {
   const preset = presetSelect.value as PresetName;
   element('preset-name').textContent = presetSelect.selectedOptions[0].textContent;
-  const field = PRESET_FIELDS[preset];
+  const field = MAGNETIC_SETTINGS_BY_PRESET[preset];
   // Show only the controls that do something for this preset.
-  const eField = PRESET_ELECTRIC_FIELDS[preset];
+  const eField = ELECTRIC_SETTINGS_BY_PRESET[preset];
   element('demo-controls').hidden = !isDemo(preset);
   params.trap = preset === 'parabola' || preset === 'anchored' ? PARABOLA_TRAP : undefined;
   element('electric-field-controls').hidden = !eField;
@@ -292,12 +299,11 @@ function choosePreset(): void {
   fieldAxisSelect.value = field?.axis ?? 'z';
   applyField();
   arrowsBox.checked = true;
-  element('launch-row').hidden = !hasLaunchControl(preset);
-  launch = 1;
-  element<HTMLInputElement>('launch').value = '1';
-  element('launch-value').textContent = '1';
+  const adjustment = ADJUSTMENT_BY_PRESET[preset];
+  showControl(adjustment);
+  if (adjustment) showAmount(adjustment, adjustment.variants[0]);
   const speedSlider = element<HTMLInputElement>('speed');
-  speedSlider.value = String(PRESET_SPEEDS[preset] ?? CONFIG.speed);
+  speedSlider.value = String(PLAYBACK_SPEED_BY_PRESET[preset] ?? CONFIG.speed);
   // Setting the value from code fires no event, so send the one that applies it.
   speedSlider.dispatchEvent(new Event('input'));
   updateLegend();
@@ -320,9 +326,43 @@ bindSlider('speed', CONFIG.speed, (v) => {
   speed = v;
   updateReadout(); // the time rate changes, also while paused
 });
-// A different launch speed is a different run.
-bindSlider('launch', 1, (v) => {
-  launch = v;
+/** The buttons of the current preset's parameter, with the amount that each one gives. */
+let choiceButtons: { button: HTMLButtonElement; choice: number }[] = [];
+
+function choiceButton(adjustment: Adjustment, choice: number): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.role = 'radio';
+  button.textContent = adjustment.format(choice);
+  // A clicked button would keep the focus, and Space would press it again.
+  button.addEventListener('mousedown', (event) => event.preventDefault());
+  button.addEventListener('click', () => {
+    showAmount(adjustment, choice);
+    reset();
+  });
+  return button;
+}
+
+/** Build the slider or the buttons for a preset's parameter, or hide both if it has none. */
+function showControl(adjustment: Adjustment | undefined): void {
+  element('adjustment-slider-row').hidden = adjustment?.control !== 'slider';
+  element('adjustment-button-row').hidden = adjustment?.control !== 'buttons';
+  choiceButtons = [];
+  if (adjustment?.control === 'slider') {
+    element('adjustment-slider-label').textContent = adjustment.label;
+    adjustmentSlider.min = String(adjustment.min);
+    adjustmentSlider.max = String(adjustment.max);
+    adjustmentSlider.step = String(adjustment.step);
+  } else if (adjustment) {
+    element('adjustment-button-label').textContent = adjustment.label;
+    choiceButtons = adjustment.choices.map((choice) => ({ button: choiceButton(adjustment, choice), choice }));
+  }
+  element('adjustment-buttons').replaceChildren(...choiceButtons.map(({ button }) => button));
+}
+
+// A different amount of the parameter is a different run.
+adjustmentSlider.addEventListener('input', () => {
+  showAmount(ADJUSTMENT_BY_PRESET[presetSelect.value as PresetName]!, Number(adjustmentSlider.value));
   reset();
 });
 // k and softening change the energy of the system, so they restart the run.
@@ -360,11 +400,32 @@ function goToPreset(index: number): void {
   setRunning(false);
 }
 
-/** Start the preset again, paused, at one of its launch speeds. */
-function chooseLaunch(value: number): void {
-  launch = value;
-  element<HTMLInputElement>('launch').value = String(value);
-  element('launch-value').textContent = String(value);
+/** The keys that go to a category, by the label of its group in the page. */
+const CATEGORY_KEYS: Record<string, string> = { c: 'Charges only', e: 'Electric field', m: 'Magnetic field' };
+
+/** Switch to the first preset of a category, paused at its start. Does nothing if already in that category. */
+function goToCategory(label: string): void {
+  if (categorySelect.value === label || !menu.has(label)) return;
+  categorySelect.value = label;
+  showCategory();
+  choosePreset();
+  setRunning(false);
+}
+
+/** Set the amount of the preset's parameter, and the control that shows it. */
+function showAmount(adjustment: Adjustment, value: number): void {
+  amount = value;
+  if (adjustment.control === 'slider') {
+    adjustmentSlider.value = String(value);
+    element('adjustment-slider-value').textContent = adjustment.format(value);
+  } else {
+    for (const { button, choice } of choiceButtons) button.ariaChecked = String(choice === value);
+  }
+}
+
+/** Start the preset again, paused, at one of the variants of its parameter. */
+function chooseVariant(adjustment: Adjustment, value: number): void {
+  showAmount(adjustment, value);
   reset();
   setRunning(false);
 }
@@ -379,9 +440,9 @@ function stepSpeed(direction: -1 | 1): void {
 }
 
 // H hides the controls (but not Play / Pause or the readout), for a clean recording.
-// R restarts the run. PgUp / PgDn step to the previous / next preset, Home goes to the first.
+// R restarts the run. C / E / M go to the charges-only / electric / magnetic presets. PgUp / PgDn step to the previous / next preset, Home goes to the first.
 // Space or Pause pauses and resumes. Up / Down change the speed.
-// 1, 2, 3... restart the preset, paused, at its first, second, third... launch speed.
+// 1, 2, 3... restart the preset, paused, at the first, second, third... variant of its parameter.
 window.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const typing = event.target instanceof HTMLElement && event.target.matches('input[type="text"], select');
@@ -409,13 +470,24 @@ window.addEventListener('keydown', (event) => {
       event.preventDefault();
       goToPreset(presetSelect.selectedIndex + 1);
       break;
+    // A focused dropdown keeps the arrow keys, so that it can be used from the keyboard.
     case 'arrowup':
+      if (event.target instanceof HTMLSelectElement) return;
       event.preventDefault();
       stepSpeed(1);
       break;
     case 'arrowdown':
+      if (event.target instanceof HTMLSelectElement) return;
       event.preventDefault();
       stepSpeed(-1);
+      break;
+    case 'c':
+    case 'e':
+    case 'm':
+      // Even in a dropdown, which would otherwise jump to an option that starts with the letter.
+      if (event.target instanceof HTMLInputElement && event.target.type === 'text') return;
+      event.preventDefault();
+      goToCategory(CATEGORY_KEYS[key]);
       break;
     case ' ':
       if (typing) return;
@@ -430,8 +502,9 @@ window.addEventListener('keydown', (event) => {
       break;
     default: {
       if (typing || !/^[1-9]$/.test(key)) return;
-      const value = PRESET_LAUNCH_VARIANTS[presetSelect.value as PresetName]?.[Number(key) - 1];
-      if (value !== undefined) chooseLaunch(value);
+      const adjustment = ADJUSTMENT_BY_PRESET[presetSelect.value as PresetName];
+      const value = adjustment?.variants[Number(key) - 1];
+      if (adjustment && value !== undefined) chooseVariant(adjustment, value);
     }
   }
 });
@@ -483,7 +556,12 @@ function frame(now: number): void {
   // Capped so that returning to a background tab does not trigger a huge catch-up.
   const elapsed = Math.min(Math.max(now - last, 0) / 1000, 0.05);
   last = now;
+  step(elapsed);
+  requestAnimationFrame(frame);
+}
 
+/** Advance the run by `elapsed` real seconds and draw it. */
+function step(elapsed: number): void {
   if (running) {
     const options = { dt: CONFIG.dt, speed, slowMotion: slowMotion() };
     let collided = false;
@@ -506,11 +584,32 @@ function frame(now: number): void {
   // Silent while paused or switched off.
   sound.play(running && soundBox.checked ? soundLevel(peakAcceleration(particles, params)) : 0);
   view.render();
-  requestAnimationFrame(frame);
 }
+
+/** Lets the video renderer drive the page. See capture.ts. */
+const capture: Capture = {
+  load(preset, value) {
+    categorySelect.value = [...menu].find(([, options]) => options.some((o) => o.value === preset))![0];
+    showCategory();
+    presetSelect.value = preset;
+    choosePreset();
+    const adjustment = ADJUSTMENT_BY_PRESET[preset];
+    if (adjustment && value !== undefined) {
+      showAmount(adjustment, value);
+      reset();
+    }
+    hiddenMode = true;
+    document.body.classList.add('clean');
+    setRunning(true);
+  },
+  step,
+  status: () => ({ time, escaped: escaped.filter(Boolean).length, stopped }),
+};
 
 view.setTrailsVisible(trailsBox.checked);
 view.setFieldVisible(fieldLinesBox.checked);
 view.setElectricFieldVisible(eFieldLinesBox.checked);
 choosePreset();
-requestAnimationFrame(frame);
+// With ?capture the renderer moves time itself.
+if (new URLSearchParams(location.search).has('capture')) window.capture = capture;
+else requestAnimationFrame(frame);

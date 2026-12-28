@@ -1,5 +1,6 @@
 /** The charges-only presets: no external field, just the charges acting on each other. */
 import { Vector3 } from 'three';
+import { formatMultiple, formatPercent, type Adjustment } from '../adjustment';
 import { computeAccelerations, type Particle, type PhysicsParams } from '../physics';
 import { CONFIG, particle } from './presetBase';
 
@@ -10,29 +11,41 @@ export type PlainPresetName =
   | 'attract'
   | 'orbit'
   | 'square'
-  | 'squareNudged'
   | 'tetrahedron';
 
-/**
- * Presets whose starting velocities the user may scale. At 1 they start as designed, so
- * for the orbit that is the speed that holds a circle.
- */
-export const LAUNCH_SCALED: ReadonlySet<PlainPresetName> = new Set(['orbit']);
-
-/**
- * Launch speeds to jump between with the number keys, in the order to show them. Only for
- * presets in LAUNCH_SCALED.
- */
-export const LAUNCH_VARIANTS: Partial<Record<PlainPresetName, readonly number[]>> = {
-  orbit: [1, 0.7, 1.45],
+/** The adjustments of these presets. Presets listed here get a control and the number keys. */
+export const PLAIN_ADJUSTMENTS: Partial<Record<PlainPresetName, Adjustment>> = {
+  // 1 is the speed that holds a circle.
+  orbit: {
+    control: 'slider',
+    min: 0,
+    max: 1.6,
+    step: 0.05,
+    label: 'Launch speed',
+    format: formatMultiple,
+    variants: [1, 0.7, 1.45],
+    effect: 'scaleVelocities',
+  },
+  // 0 is perfectly balanced. Each other amount is worth watching: the square breaks up at about
+  // t = 34 for the smallest and at about t = 11 for the largest.
+  square: {
+    control: 'buttons',
+    choices: [0, 0.0001, 0.01, 0.1],
+    label: 'One particle moved',
+    // Of its distance from the centre.
+    format: (amount) => formatPercent(amount, CONFIG.distance),
+    variants: [0, 0.01, 0.0001],
+    effect: 'moveFirst',
+  },
 };
 
 /** Playback speed that each of these presets starts with. Presets not listed start at CONFIG.speed. */
-export const PLAIN_SPEEDS: Partial<Record<PlainPresetName, number>> = {
+export const PLAIN_PLAYBACK_SPEEDS: Partial<Record<PlainPresetName, number>> = {
   oscillating3: 2,
   repel: 1.5,
   attract: 0.5,
   orbit: 2.5,
+  square: 5,
 };
 
 /** Two positive charges on the X axis, two negative charges on the Y axis. */
@@ -91,7 +104,9 @@ function orbitingPair(separation: number, params: PhysicsParams): Particle[] {
 
 /**
  * Alternating charges on a square, each given the speed that keeps it on a circle.
- * Perfectly balanced, so by symmetry it keeps rotating as a rigid shape.
+ * Perfectly balanced, so by symmetry it keeps rotating as a rigid shape. The balance is
+ * unstable though: any offset, even the rounding error of the computer, grows until the
+ * square breaks up and a charge is flung out.
  */
 function spinningSquare(params: PhysicsParams): Particle[] {
   const d = CONFIG.distance;
@@ -104,16 +119,6 @@ function spinningSquare(params: PhysicsParams): Particle[] {
     ],
     params,
   );
-  return particles;
-}
-
-/**
- * The same square with one corner offset slightly. The balance is unstable, so the
- * offset grows until the square breaks up and one charge is flung out.
- */
-function nudgedSquare(params: PhysicsParams): Particle[] {
-  const particles = spinningSquare(params);
-  particles[0].position.x += 0.01;
   return particles;
 }
 
@@ -135,7 +140,7 @@ function releasedPair(second: number): Particle[] {
   return [particle(+1, new Vector3(-h, 0, 0)), particle(second, new Vector3(h, 0, 0))];
 }
 
-export const PLAIN_PRESETS: Record<PlainPresetName, (params: PhysicsParams) => Particle[]> = {
+export const PLAIN_BUILDERS: Record<PlainPresetName, (params: PhysicsParams) => Particle[]> = {
   oscillating3: triangle,
   oscillating4: alternating,
   repel: () => releasedPair(+1),
@@ -143,6 +148,5 @@ export const PLAIN_PRESETS: Record<PlainPresetName, (params: PhysicsParams) => P
 
   orbit: (params) => orbitingPair(2, params),
   square: spinningSquare,
-  squareNudged: nudgedSquare,
   tetrahedron,
 };

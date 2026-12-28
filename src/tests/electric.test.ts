@@ -1,20 +1,20 @@
 import { Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { accelerationParts, computeAccelerations } from '../physics';
-import { ELECTRIC_PRESETS, PARABOLA_TRAP, type ElectricPresetName } from '../presets/electricPresets';
+import { ELECTRIC_BUILDERS, PARABOLA_TRAP, type ElectricPresetName } from '../presets/electricPresets';
 import { expectConservation, params, run } from './testHelpers';
-import { PRESETS } from '../presets';
+import { PRESET_BUILDERS } from '../presets';
 
 // The long runs take many small steps.
 vi.setConfig({ testTimeout: 60_000 });
 
-describe.each(Object.keys(ELECTRIC_PRESETS) as ElectricPresetName[])('preset "%s" over 30 time units', (name) => {
+describe.each(Object.keys(ELECTRIC_BUILDERS) as ElectricPresetName[])('preset "%s" over 30 time units', (name) => {
   it('conserves momentum and energy', () => expectConservation(name));
 });
 
 describe('preset "parabola"', () => {
   it('swings back and forth along the same parabola', () => {
-    const particles = PRESETS.parabola(params);
+    const particles = PRESET_BUILDERS.parabola(params);
     const { position } = particles[0];
     let left = 0;
     let right = 0;
@@ -30,7 +30,7 @@ describe('preset "parabola"', () => {
 
 describe('preset "anchored"', () => {
   it('keeps the base charges near home and the swinging charge close to its parabola', () => {
-    const particles = PRESETS.anchored(params);
+    const particles = PRESET_BUILDERS.anchored(params);
     const [swinger, ...base] = particles;
     let wander = 0;
     let width = 0;
@@ -51,7 +51,7 @@ describe('preset "dipole"', () => {
   const field = new Vector3(0, -0.11, 0);
 
   it('stays bound for a long time without the charges meeting', () => {
-    const particles = PRESETS.dipole(params);
+    const particles = PRESET_BUILDERS.dipole(params);
     let closest = Infinity;
     let widest = 0;
     run(particles, 100, () => {
@@ -66,7 +66,7 @@ describe('preset "dipole"', () => {
   });
 
   it('is pulled apart by a stronger field', () => {
-    const particles = PRESETS.dipole(params);
+    const particles = PRESET_BUILDERS.dipole(params);
     run(particles, 100, undefined, { ...params, electricField: new Vector3(0, -0.2, 0) });
     expect(particles[0].position.distanceTo(particles[1].position)).toBeGreaterThan(8);
   });
@@ -77,7 +77,7 @@ describe('acceleration parts', () => {
 
   it('add up to the whole acceleration', () => {
     for (const name of ['dipole', 'anchored'] as const) {
-      const particles = PRESETS[name](params);
+      const particles = PRESET_BUILDERS[name](params);
       const physics = name === 'anchored' ? { ...params, trap: PARABOLA_TRAP } : { ...params, electricField: field };
       const { field: f, charges, spring } = accelerationParts(particles, physics);
       computeAccelerations(particles, physics).forEach((total, i) => {
@@ -88,7 +88,7 @@ describe('acceleration parts', () => {
   });
 
   it('keep the field and the charges apart', () => {
-    const particles = PRESETS.dipole(params);
+    const particles = PRESET_BUILDERS.dipole(params);
     const noField = accelerationParts(particles, params);
     const noCharges = accelerationParts(particles, { ...params, k: 0, electricField: field });
     for (const a of [...noField.field, ...noCharges.charges, ...noField.spring]) expect(a.length()).toBe(0);
@@ -99,7 +99,7 @@ describe('acceleration parts', () => {
   });
 
   it('leave the tethered charges out of the field and the swinging charge out of the spring', () => {
-    const particles = PRESETS.anchored(params);
+    const particles = PRESET_BUILDERS.anchored(params);
     const { field: f, spring } = accelerationParts(particles, { ...params, trap: PARABOLA_TRAP });
     expect(f[0].length()).toBeGreaterThan(0);
     expect(spring[0].length()).toBe(0);
@@ -107,5 +107,17 @@ describe('acceleration parts', () => {
       expect(f[i].length()).toBe(0);
       expect(spring[i].length()).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('preset "xmas"', () => {
+  it('has equal numbers of both signs and keeps its shape', () => {
+    const particles = PRESET_BUILDERS.xmas(params);
+    expect(particles.reduce((sum, p) => sum + p.charge, 0)).toBe(0);
+    let wander = 0;
+    run(particles, 10, () => {
+      for (const p of particles) wander = Math.max(wander, p.position.distanceTo(p.tether!.home));
+    }, params);
+    expect(wander).toBeLessThan(0.3);
   });
 });

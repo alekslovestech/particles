@@ -1,0 +1,44 @@
+/* Added to the page while a video is rendered. Hidden mode is already on. */
+#panel,
+#preset-name,
+#notice {
+  display: none !important;
+}
+
+#readout {
+  width: 230px;
+  font-size: 20px;
+}
+
+#readout dl {
+  gap: 6px 12px;
+}
+
+#readout dt.parameter {
+  font-size: 20px;
+}
+
+#readout dd.parameter {
+  font-size: 40px;
+}
+
+body.no-parameter #readout .parameter {
+  display: none;
+}
+
+#readout.flash {
+  border-color: #ffd166;
+  background: #4a3a10;
+  box-shadow: 0 0 24px #ffd166;
+}
+
+#video-note {
+  position: fixed;
+  bottom: 230px;
+  left: 30px;
+  right: 30px;
+  text-align: center;
+  font: italic 600 22px system-ui;
+  color: #ffd166;
+  text-shadow: 0 0 6px #000, 0 0 6px #000;
+}

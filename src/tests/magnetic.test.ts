@@ -1,14 +1,14 @@
 import { Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { step, type Particle } from '../physics';
-import { MAGNETIC_PRESETS, type MagneticPresetName } from '../presets/magneticPresets';
+import { MAGNETIC_BUILDERS, type MagneticPresetName } from '../presets/magneticPresets';
 import { expectConservation, params, run } from './testHelpers';
-import { PRESETS } from '../presets';
+import { PRESET_BUILDERS } from '../presets';
 
 // The long runs take many small steps.
 vi.setConfig({ testTimeout: 60_000 });
 
-describe.each(Object.keys(MAGNETIC_PRESETS) as MagneticPresetName[])('preset "%s" over 30 time units', (name) => {
+describe.each(Object.keys(MAGNETIC_BUILDERS) as MagneticPresetName[])('preset "%s" over 30 time units', (name) => {
   it('conserves momentum and energy', () => expectConservation(name));
 });
 
@@ -36,7 +36,7 @@ describe('magnetic field', () => {
 
 describe('preset "opposite"', () => {
   it('keeps the two charges circling each other', () => {
-    const particles = PRESETS.opposite(params);
+    const particles = PRESET_BUILDERS.opposite(params);
     run(particles, 40, () => {
       const [a, b] = particles;
       expect(a.position.distanceTo(b.position)).toBeCloseTo(1, 1);
@@ -47,7 +47,7 @@ describe('preset "opposite"', () => {
 
 describe('preset "trap"', () => {
   const distances = (magnetic: number) => {
-    const particles = PRESETS.trap(params);
+    const particles = PRESET_BUILDERS.trap(params);
     run(particles, 40, undefined, { ...params, magneticField: new Vector3(0, 0, magnetic) });
     return particles.map((p) => p.position.length());
   };
